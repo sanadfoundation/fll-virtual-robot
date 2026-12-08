@@ -12,3 +12,4 @@
 static/version.json
 .superpowers/
 node_modules/
+_site/
