@@ -1474,7 +1474,13 @@ class RobotSimulator {
         break;
 
       case 'hub_image':
-        this.robot.display = this._imageToDisplay(cmd.image);
+        // light_matrix.show(pixels) sends image 'CUSTOM' plus the 25-cell
+        // brightness grid; named images go through the bitmap table.
+        if (cmd.image === 'CUSTOM' && Array.isArray(cmd.pixels) && cmd.pixels.length === 25) {
+          this.robot.display = cmd.pixels.map((b) => Math.max(0, Math.min(100, Number(b) || 0)));
+        } else {
+          this.robot.display = this._imageToDisplay(cmd.image);
+        }
         this._dirty = true;
         break;
 
@@ -1916,6 +1922,7 @@ class RobotSimulator {
       yaw_dDeg:      this._yawDeciDeg(),
       color:         r.sensors.colorValue,
       reflection:    this.getColorSensorReflection(),
+      display:       [...r.display],
       distance_mm:   r.sensors.distanceMM,
       motors:        { ...r.motors },
       force_dn:      f.dn,

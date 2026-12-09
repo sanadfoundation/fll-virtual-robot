@@ -455,22 +455,42 @@ class _LightMatrix:
     def write(self, text, intensity=100, time_per_character=500):
         return _bridge_call({'type': 'hub_display', 'text': str(text)})
 
+    def _mirror_display(self):
+        # Local copy of the 5x5 brightness grid, kept in sync eagerly so
+        # get_pixel() answers synchronously (LEGO semantics). The simulator's
+        # reply overwrites it with the authoritative display on every command.
+        d = _state.get('display')
+        if not d or len(d) != 25:
+            d = [0] * 25
+            _state['display'] = d
+        return d
+
     def show(self, pixels):
-        return _bridge_call({'type': 'hub_image', 'image': 'CUSTOM'})
+        pixels = [max(0, min(100, int(p))) for p in pixels]
+        if len(pixels) != 25:
+            raise ValueError('light_matrix.show expects 25 pixel values, got %d' % len(pixels))
+        _state['display'] = list(pixels)
+        return _bridge_call({'type': 'hub_image', 'image': 'CUSTOM', 'pixels': pixels})
 
     def show_image(self, image):
         return _bridge_call({'type': 'hub_image', 'image': str(image)})
 
     def set_pixel(self, x, y, intensity=100):
+        if 0 <= x < 5 and 0 <= y < 5:
+            self._mirror_display()[y * 5 + x] = int(intensity)
         return _bridge_call({'type': 'hub_pixel', 'x': x, 'y': y, 'brightness': intensity})
 
     def get_pixel(self, x, y):
-        return 0
+        if not (0 <= x < 5 and 0 <= y < 5):
+            raise ValueError('light_matrix.get_pixel: x and y must be 0-4')
+        return int(self._mirror_display()[y * 5 + x])
 
     def clear(self):
+        _state['display'] = [0] * 25
         return _bridge_call({'type': 'hub_display_off'})
 
     def off(self):
+        _state['display'] = [0] * 25
         return _bridge_call({'type': 'hub_display_off'})
 
     def get_orientation(self):
