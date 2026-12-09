@@ -284,8 +284,8 @@ class RobotSimulator {
     this._motionSeq = 0;
 
     // Obstacle-contact subscription registry. Missions engine subscribes via
-    // onObstacleContact(); _dispatchObstacleContact() is the call site wired
-    // from the Box2D BeginContact listener (see _initPhysics / TODO below).
+    // onObstacleContact(); _dispatchObstacleContact() is called from the
+    // Box2D BeginContact handler (see _initPhysics / _onBeginContact).
     this._obstacleContactSubs = new Set();
 
     // Force-sensor pipeline state. emaN is the smoothed physics force in Newtons;
@@ -398,6 +398,11 @@ class RobotSimulator {
       cfg,
       body: this.physics.addObstacleBox(cfg.w / 2, cfg.h / 2, { x: cfg.x, y: cfg.y }),
     }));
+
+    // Real robot <-> obstacle contacts feed the missions engine through
+    // onObstacleContact(). Box2D does generate contacts between the kinematic
+    // robot and the dynamic obstacle bodies (it only skips kinematic-vs-static).
+    this.physics.setBeginContactHandler((a, b) => this._onBeginContact(a, b));
 
     // Establish a real distance reading before the first paint so the panel
     // and overlay don't show the OOR placeholder once physics is up.
@@ -2163,18 +2168,30 @@ class RobotSimulator {
   // Subscribe to obstacle-contact events. `cb` is called with the obstacle's
   // label (string) each time the robot body first contacts that obstacle in a
   // physics step. Returns an unsubscribe function.
-  //
-  // TODO (Task 19 integration): wire _dispatchObstacleContact into the Box2D
-  // BeginContact listener inside _initPhysics so that real physics contacts
-  // (robot ↔ obstacle body) automatically invoke all subscribers. The test
-  // seam below is sufficient for missions engine unit tests and integration
-  // tests that don't drive real physics.
   onObstacleContact(cb) {
     this._obstacleContactSubs.add(cb);
     return () => this._obstacleContactSubs.delete(cb);
   }
 
-  // Wired into the Box2D contact listener by _initPhysics. Tests can call it
+  // Box2D BeginContact for a pair of bodies (emscripten pointers). If one is
+  // the robot and the other a tracked obstacle, notify subscribers with the
+  // obstacle's label.
+  _onBeginContact(ptrA, ptrB) {
+    if (!this.physics || !this.robotBody) return;
+    const robotPtr = this.physics.bodyPointer(this.robotBody);
+    let other;
+    if (ptrA === robotPtr)      other = ptrB;
+    else if (ptrB === robotPtr) other = ptrA;
+    else return;
+    for (const o of this._obstacles) {
+      if (o.body && this.physics.bodyPointer(o.body) === other) {
+        this._dispatchObstacleContact(o.cfg.label);
+        return;
+      }
+    }
+  }
+
+  // Called by _onBeginContact for real contacts. Tests can call it
   // directly to synthesise contacts without driving real physics.
   _dispatchObstacleContact(obstacleId) {
     for (const cb of this._obstacleContactSubs) cb(obstacleId);
