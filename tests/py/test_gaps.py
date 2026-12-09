@@ -108,14 +108,15 @@ class TestColorSensorRGBI(unittest.TestCase):
         result = sb.color_sensor.rgbi('C')
         self.assertIsInstance(result, tuple)
         self.assertEqual(len(result), 4)
-        # Default RGB falls back to 128,128,128; intensity is 0.
-        self.assertEqual(result, (128, 128, 128, 0))
+        # No reading yet: mid-grey, intensity = mean of the channels.
+        self.assertEqual(result, (128, 128, 128, 128))
 
     def test_rgbi_reads_state(self):
         sb._state['rgb'] = [200, 100, 50]
         try:
             r, g, b, i = sb.color_sensor.rgbi('C')
             self.assertEqual((r, g, b), (200, 100, 50))
+            self.assertEqual(i, 116)  # (200 + 100 + 50) // 3
         finally:
             del sb._state['rgb']
 
@@ -308,27 +309,6 @@ class TestKnownBugsTracked(unittest.TestCase):
 
     def setUp(self):
         mock_js.bridge_mock.install()
-
-    # color_sensor.rgbi always returns (128,128,128,0).
-    # Bridge falls back to constructor defaults because _sensorState() never
-    # emits an 'rgb' key (reflection got wired up post-audit; rgbi didn't).
-    @unittest.expectedFailure
-    def test_rgbi_reflects_sensor_state(self):
-        # Per LEGO docs: rgbi() returns the observed (R, G, B, intensity).
-        # Today: always (128, 128, 128, 0) regardless of what colour the
-        # sensor is over.
-        sb._state['rgb'] = [255, 0, 0]  # red light
-        try:
-            r, g, b, _i = sb.color_sensor.rgbi('C')
-            # If _sensorState ever populates rgb correctly, this passes.
-            # Today the bridge ignores _state['rgb'] for accessor reads.
-            self.assertEqual((r, g, b), (255, 0, 0))
-        finally:
-            del sb._state['rgb']
-        # Force an explicit failure today: the actual behaviour is the
-        # default tuple, regardless of what we put in _state.
-        self.assertNotEqual(sb.color_sensor.rgbi('C'), (128, 128, 128, 0),
-                            'rgbi still returning hardcoded default')
 
     # runloop.until(predicate, timeout) never polls predicate.
     # The bridge returns _NoopAwaitable; the predicate is unreachable.
