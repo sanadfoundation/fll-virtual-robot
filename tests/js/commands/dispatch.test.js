@@ -109,11 +109,10 @@ test('move: steering=0 routes equal speeds to _animateTank', async () => {
 test('move: positive steering produces left-faster wheels (right turn)', async () => {
   const { sim, tankCalls } = createSimWithStub();
   await sim._execCmd({ type: 'move', pair_id: 0, steering: 50, speed: 1000, amount: 360, unit: 'degrees' });
-  // CLAUDE.md: steering > 0 = right turn = left wheel faster.
-  // spd=1.0, steer=0.5 ⇒ leftV = 1.5, rightV = 0.5
+  // SPIKE 3: steering 50 = pivot — left (outside) at speed, right stationary.
   const c = tankCalls[0];
-  assert.ok(close(c.leftV, 1.5),  `leftV=${c.leftV}`);
-  assert.ok(close(c.rightV, 0.5), `rightV=${c.rightV}`);
+  assert.ok(close(c.leftV, 1.0),  `leftV=${c.leftV}`);
+  assert.ok(close(c.rightV, 0.0), `rightV=${c.rightV}`);
   assert.ok(c.leftV > c.rightV,   'left wheel faster on a right turn');
 });
 
@@ -121,8 +120,16 @@ test('move: negative steering produces right-faster wheels (left turn)', async (
   const { sim, tankCalls } = createSimWithStub();
   await sim._execCmd({ type: 'move', pair_id: 0, steering: -50, speed: 1000, amount: 360, unit: 'degrees' });
   const c = tankCalls[0];
-  assert.ok(close(c.leftV, 0.5),  `leftV=${c.leftV}`);
-  assert.ok(close(c.rightV, 1.5), `rightV=${c.rightV}`);
+  assert.ok(close(c.leftV, 0.0),  `leftV=${c.leftV}`);
+  assert.ok(close(c.rightV, 1.0), `rightV=${c.rightV}`);
+});
+
+test('move: steering=100 spins in place (wheels opposite, equal speed)', async () => {
+  const { sim, tankCalls } = createSimWithStub();
+  await sim._execCmd({ type: 'move', pair_id: 0, steering: 100, speed: 1000, amount: 360, unit: 'degrees' });
+  const c = tankCalls[0];
+  assert.ok(close(c.leftV, 1.0),   `leftV=${c.leftV}`);
+  assert.ok(close(c.rightV, -1.0), `rightV=${c.rightV}`);
 });
 
 test('move: speed normalisation divides by 1000', async () => {

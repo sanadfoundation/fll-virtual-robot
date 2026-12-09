@@ -18,13 +18,19 @@
 })(typeof self !== 'undefined' ? self : this, function () {
 
   // Spike `move` command splits a normalised speed (-1..1) and steering
-  // (-1..1) into per-wheel speeds. Steering > 0 is a right turn = left wheel
-  // faster (CLAUDE.md). Negative speeds run wheels in reverse.
+  // (-1..1) into per-wheel speeds, matching SPIKE 3:
+  //   steering   0       → both wheels at `speed` (straight)
+  //   steering ±0.5      → pivot: the inside wheel is stationary
+  //   steering ±1.0      → spin: wheels turn in opposite directions, equal speed
+  // The outside wheel always runs at `speed`; the inside wheel ramps linearly
+  // from `speed` down through 0 to `-speed`. Steering > 0 is a right turn
+  // (right wheel is the inside one). Negative speeds run both wheels in reverse.
   function steeringToWheels(speedNorm, steerNorm) {
-    return {
-      leftV:  speedNorm * (1 + steerNorm),
-      rightV: speedNorm * (1 - steerNorm),
-    };
+    const s = Math.max(-1, Math.min(1, steerNorm));
+    const inside = speedNorm * (1 - 2 * Math.abs(s)) || 0;  // || 0 normalises -0
+    return s >= 0
+      ? { leftV: speedNorm, rightV: inside }
+      : { leftV: inside,    rightV: speedNorm };
   }
 
   // Per-frame command shape sent to the kinematic robot body. Returns the
