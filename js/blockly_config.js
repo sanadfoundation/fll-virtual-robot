@@ -1372,13 +1372,13 @@ function registerGenerators(Blockly) {
     if (unit === 'rotations')      distMM = `(${v} * _moveRotMM)`;
     else if (unit === 'degrees')   distMM = `((${v} / 360) * _moveRotMM)`;
     else                           distMM = `(${v} * _moveSpeed/100 * ${_MM_PER_MS_AT_100} * 1000)`;
-    return `{ const _s = (${steer})/100; _distMoved += ${distMM} / 10; await window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*(1+_s), _moveSpeed/100*(1-_s), ${distMM}); }\n`;
+    return `{ const _s = (${steer})/100; const _w = window.kinematics.steeringToWheels(_moveSpeed/100, _s); _distMoved += ${distMM} / 10; await window.sim._runPairMotion(_movePairL, _movePairR, _w.leftV, _w.rightV, ${distMM}); }\n`;
   };
 
   js['flippermove_startSteer'] = (block) => {
     const steer = String(Number(block.getFieldValue('STEERING')) || 0);
     // Infinity + fire-and-forget — see flippermove_startMove above.
-    return `{ const _s = (${steer})/100; window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*(1+_s), _moveSpeed/100*(1-_s), Infinity); }\n`;
+    return `{ const _s = (${steer})/100; const _w = window.kinematics.steeringToWheels(_moveSpeed/100, _s); window.sim._runPairMotion(_movePairL, _movePairR, _w.leftV, _w.rightV, Infinity); }\n`;
   };
 
   // _pairStopAndAwait halts only the in-flight pair-motion and waits for it

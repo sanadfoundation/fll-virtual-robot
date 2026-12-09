@@ -23,11 +23,14 @@ Everything downstream (linear speed, deg↔mm conversions, wheel visual in `_dra
 
 ## Steering
 
-`> 0` = right turn = left wheel faster:
+SPIKE 3 semantics (`window.kinematics.steeringToWheels`). The outside wheel always runs at `spd`; the inside wheel ramps linearly from `spd` through 0 to `-spd`:
 
 ```
-lv = spd × (1 + steer)
-rv = spd × (1 - steer)
+steer 0      → straight          (both wheels at spd)
+steer ±50    → pivot             (inside wheel stationary)
+steer ±100   → spin in place     (wheels opposite, equal speed)
 ```
+
+`> 0` = right turn (right wheel is the inside one). Negative `spd` reverses both wheels.
 
 Same convention in `_execCmd('move')`, Blockly generators, and the `motor_pair.move` docstring.
