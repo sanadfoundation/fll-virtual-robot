@@ -64,6 +64,18 @@ const BLOCKLY_PREAMBLE = [
   `var _moveAccel     = '3000 3000';`,
   `var _motorStop     = {};`,
   `var _motorAccel    = {};`,
+  `var _STOP_NAMES   = { '0': 'brake', '1': 'hold', '2': 'coast', '3': 'continue' };`,
+  `function _accelOpts(accel, stop) {
+     const p = String(accel).split(' ');
+     return { acceleration: Number(p[0]), deceleration: Number(p[1] != null ? p[1] : p[0]),
+              stop: _STOP_NAMES[String(stop)] || 'brake' };
+   }`,
+  `function _moveOpts()      { return _accelOpts(_moveAccel, _stopMethod); }`,
+  `function _motorOpts(port) {
+     const a = _motorAccel[port];
+     if (a) return _accelOpts(a, _motorStop[port]);
+     return { stop: _STOP_NAMES[String(_motorStop[port] != null ? _motorStop[port] : '0')] || 'brake' };
+   }`,
   `var _motorRelOffset= {};`,
   `var _hats     = [];`,
   `var _mainBody = null;`,
@@ -83,6 +95,9 @@ async function runBlocklyProgram(programCode) {
   installKinematicPhysics(sim);
   sim.isRunning = true;
   await sim._execCmd({ type: 'pair', pair_id: 0, left: 'A', right: 'B' });
+  // Record the motion options each move was issued with (the #12 fixtures).
+  const animateTank = sim._animateTank.bind(sim);
+  sim._animateTank = (l, r, d, opts) => { sim._lastMotionOpts = opts; return animateTank(l, r, d, opts); };
 
   const win = { sim };
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -109,6 +124,29 @@ const PROGRAM_FIXTURES = [
       // Spawn (350, 163) heading 90° (math y-up north). Forward = +y direction.
       assert.ok(sim.robot.y > 163 + 100,
         `forward motion should move +y; spawned at y=163, ended at y=${sim.robot.y}`);
+    },
+  },
+  {
+    name: '#12: set movement acceleration + stop method reach the simulator',
+    blocks: [
+      { type: 'flippermoremove_movementSetAcceleration', fields: { ACCELERATION: '10000 10000' } },
+      { type: 'flippermoremove_movementSetStopMethod',   fields: { STOP: '2' } },   // coast
+      { type: 'flippermove_move', fields: { DIRECTION: 'forward', VALUE: '10', UNIT: 'rotations' } },
+    ],
+    assert(sim) {
+      assert.deepStrictEqual(sim._lastMotionOpts, { acceleration: 10000, deceleration: 10000, stop: 'coast' });
+    },
+  },
+  {
+    name: '#12: per-motor acceleration and stop settings reach the simulator',
+    blocks: [
+      { type: 'flippermoremotor_motorSetAcceleration', fields: { PORT: 'A', ACCELERATION: '1000 1000' } },
+      { type: 'flippermoremotor_motorSetStopMethod',    fields: { PORT: 'A', STOP: '1' } },   // hold
+      { type: 'flippermotor_motorTurnForDirection',
+        fields: { PORT: 'A', DIRECTION: 'clockwise', VALUE: '1', UNIT: 'rotations' } },
+    ],
+    assert(sim) {
+      assert.deepStrictEqual(sim._lastMotionOpts, { acceleration: 1000, deceleration: 1000, stop: 'hold' });
     },
   },
   {
