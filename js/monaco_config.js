@@ -438,7 +438,7 @@ window.registerSpikeCompletions = function(monaco) {
         },
         until: {
           sig: 'runloop.until(function, timeout=0) -> Awaitable',
-          doc: 'Pause until `function()` returns True.\n\n**function** — callable returning bool\n**timeout** — ms (0 = no timeout)',
+          doc: 'Pause until `function()` returns True. Returns True when satisfied, False if the timeout elapsed first.\n\n**function** — callable returning bool\n**timeout** — ms (0 = no timeout)',
           params: ['function', 'timeout'],
         },
       },

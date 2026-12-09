@@ -18,6 +18,7 @@ import test_motor_pair
 import test_motor
 import test_hub
 import test_wait
+import test_runloop_until
 import test_print
 import test_validation
 import test_gaps
@@ -30,7 +31,7 @@ import test_sim_watch
 
 loader = unittest.TestLoader()
 suite  = unittest.TestSuite()
-for mod in [test_motor_pair, test_motor, test_hub, test_wait, test_print,
+for mod in [test_motor_pair, test_motor, test_hub, test_wait, test_runloop_until, test_print,
             test_validation, test_gaps, test_motor_sensor_gaps,
             test_motor_direction,
             test_force_sensor, test_motion_sensor, test_state_reset,
