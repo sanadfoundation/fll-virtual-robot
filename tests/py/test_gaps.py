@@ -256,8 +256,7 @@ class TestLightMatrixExtras(unittest.TestCase):
         mock_js.bridge_mock.install()
 
     def test_show_emits_hub_image(self):
-        # Note: BACKLOG flags this as wrong (always renders 'CUSTOM' regardless
-        # of pixel input). Test pins the current behavior so a future fix surfaces.
+        # show(pixels) is a 'CUSTOM' image; the pixel grid rides along in 'pixels'.
         sb.hub.light_matrix.show([0]*25)
         cmd = mock_js.bridge_mock.all()[0]
         self.assertEqual(cmd['type'],  'hub_image')
@@ -367,27 +366,34 @@ class TestKnownBugsTracked(unittest.TestCase):
         self.assertIn('acceleration', cmd)
         self.assertEqual(cmd['acceleration'], 2000)
 
-    # hub.light_matrix.show(pixels) sends
-    # 'CUSTOM' regardless of the pixel array. The pixels are discarded before
-    # ever reaching the bridge payload.
-    @unittest.expectedFailure
     def test_show_pixels_reaches_bridge(self):
-        # Per LEGO docs: show(pixels) renders the 25-pixel brightness array.
-        # The first step toward that is the payload carrying the pixels.
+        # Per LEGO docs: show(pixels) renders the 25-pixel brightness array,
+        # so the payload must carry the pixels.
         sb.hub.light_matrix.show([100] * 25)
         cmd = mock_js.bridge_mock.all()[0]
-        # Today: cmd['image'] == 'CUSTOM' and the actual pixels never appear.
         self.assertIn('pixels', cmd)
         self.assertEqual(cmd['pixels'], [100] * 25)
 
-    # get_pixel always returns 0. Per LEGO
-    # docs it should return the current brightness at (x, y).
-    @unittest.expectedFailure
     def test_get_pixel_reads_current_brightness(self):
         # Light pixel (2, 2) at 50%, then read it back.
         sb.hub.light_matrix.set_pixel(2, 2, intensity=50)
-        # Today the accessor doesn't read sim state — it hardcodes 0.
         self.assertEqual(sb.hub.light_matrix.get_pixel(2, 2), 50)
+
+    def test_get_pixel_after_show_and_clear(self):
+        sb.hub.light_matrix.show(list(range(25)))
+        self.assertEqual(sb.hub.light_matrix.get_pixel(0, 0), 0)
+        self.assertEqual(sb.hub.light_matrix.get_pixel(1, 0), 1)
+        self.assertEqual(sb.hub.light_matrix.get_pixel(4, 4), 24)
+        sb.hub.light_matrix.clear()
+        self.assertEqual(sb.hub.light_matrix.get_pixel(4, 4), 0)
+
+    def test_show_rejects_wrong_length(self):
+        with self.assertRaises(ValueError):
+            sb.hub.light_matrix.show([100] * 24)
+
+    def test_get_pixel_rejects_out_of_range(self):
+        with self.assertRaises(ValueError):
+            sb.hub.light_matrix.get_pixel(5, 0)
 
     def test_orientation_round_trips(self):
         # Per LEGO docs: set_orientation(N) rotates the display; get_orientation
