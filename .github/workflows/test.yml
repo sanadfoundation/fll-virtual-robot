@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  pull_request:
+  workflow_call:   # reused by deploy-pages.yml, which covers pushes to main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # MicroPython-WASM suite (py/spike_bridge.py + tests/py) then the Node JS suite.
+      - run: npm test
+
+      # CPython run of the same bridge tests; catches CPython/MicroPython drift.
+      - run: npm run test:py:cpython
