@@ -39,3 +39,27 @@ class TestMotionSensor(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestAngularVelocity(unittest.TestCase):
+
+    def setUp(self):
+        mock_js.bridge_mock.install()
+        sb._state.pop('yaw_rate_dDeg_s', None)
+
+    def tearDown(self):
+        sb._state.pop('yaw_rate_dDeg_s', None)
+
+    def test_defaults_to_zero(self):
+        self.assertEqual(sb.hub.motion_sensor.angular_velocity(), (0, 0, 0))
+
+    def test_z_reads_the_yaw_rate_from_state(self):
+        sb._state['yaw_rate_dDeg_s'] = 900
+        self.assertEqual(sb.hub.motion_sensor.angular_velocity(), (0, 0, 900))
+
+    def test_negative_rate_for_counter_clockwise(self):
+        sb._state['yaw_rate_dDeg_s'] = -450
+        self.assertEqual(sb.hub.motion_sensor.angular_velocity()[2], -450)
+
+    def test_raw_unfiltered_flag_accepted(self):
+        self.assertEqual(len(sb.hub.motion_sensor.angular_velocity(raw_unfiltered=True)), 3)
