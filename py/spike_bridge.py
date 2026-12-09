@@ -360,8 +360,12 @@ class color_sensor:
     @staticmethod
     def rgbi(port):
         _require(port, 'color_sensor', 'color_sensor.rgbi')
+        # _state['rgb'] is the colour under the sensor (0-255 per channel,
+        # emitted by the simulator's _sensorState). Intensity is the mean of
+        # the three channels.
         raw = _state.get('rgb', [128, 128, 128])
-        return (int(raw[0]), int(raw[1]), int(raw[2]), 0)
+        r, g, b = int(raw[0]), int(raw[1]), int(raw[2])
+        return (r, g, b, (r + g + b) // 3)
 
 
 class distance_sensor:
