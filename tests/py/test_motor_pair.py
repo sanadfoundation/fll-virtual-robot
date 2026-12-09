@@ -85,7 +85,9 @@ class TestMotorPairMoveForTime(unittest.TestCase):
         sb.motor_pair.move_for_time(0, 1000, 0, velocity=-360)
         cmd = mock_js.bridge_mock.all()[0]
         self.assertEqual(cmd['speed'], -360)
-        self.assertAlmostEqual(cmd['amount'], -360.0)
+        # Magnitude only: the sign of `speed` carries the direction (a negative
+        # amount would be read as a second reversal by the simulator).
+        self.assertAlmostEqual(cmd['amount'], 360.0)
 
 
 class TestMotorPairMoveForTankTime(unittest.TestCase):
