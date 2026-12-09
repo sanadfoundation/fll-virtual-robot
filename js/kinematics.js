@@ -54,6 +54,58 @@
     return Math.abs(refDistMM) / (maxV * mmPerMs100) / speedMult;
   }
 
+  // Trapezoidal speed profile for one move of `distMM` (may be Infinity for a
+  // continuous move) at peak speed `vMaxMMs`. `accMMs2` / `decMMs2` are the
+  // ramp rates in mm/s^2; null / <= 0 / Infinity means "instant" (no ramp).
+  // Returns { duration, factorAt(t) }: total simulated seconds and the speed
+  // as a fraction of vMax at time t. If the ramps don't fit in the distance
+  // the profile is triangular (peak below vMax). Continuous moves only ramp up.
+  function speedProfile(distMM, vMaxMMs, accMMs2, decMMs2) {
+    const rate = (x) => ((x > 0 && isFinite(x)) ? x : Infinity);
+    const a = rate(accMMs2);
+    const d = rate(decMMs2);
+    if (!isFinite(distMM)) {
+      return {
+        duration: Infinity,
+        factorAt: (t) => (a === Infinity ? 1 : Math.min(1, (a * t) / vMaxMMs)),
+      };
+    }
+    const sAcc = a === Infinity ? 0 : (vMaxMMs * vMaxMMs) / (2 * a);
+    const sDec = d === Infinity ? 0 : (vMaxMMs * vMaxMMs) / (2 * d);
+    let vp = vMaxMMs;
+    let tCruise = 0;
+    if (sAcc + sDec > distMM) {
+      vp = Math.sqrt((2 * distMM) / ((a === Infinity ? 0 : 1 / a) + (d === Infinity ? 0 : 1 / d)));
+    } else {
+      tCruise = (distMM - sAcc - sDec) / vMaxMMs;
+    }
+    const tAcc = a === Infinity ? 0 : vp / a;
+    const tDec = d === Infinity ? 0 : vp / d;
+    const duration = tAcc + tCruise + tDec;
+    return {
+      duration,
+      factorAt: (t) => {
+        if (t < tAcc)            return (a * t) / vMaxMMs;
+        if (t < tAcc + tCruise)  return vp / vMaxMMs;
+        return Math.max(0, ((duration - t) * d) / vMaxMMs);
+      },
+    };
+  }
+
+  // Distance (mm) a move covers when it must last exactly `durationS` seconds
+  // including its ramps: full-speed cruise if the ramps fit, otherwise a
+  // triangular profile. Used by the *_for_time commands, where the time is
+  // fixed and acceleration reduces how far the robot gets (#12).
+  function distanceForDuration(durationS, vMaxMMs, accMMs2, decMMs2) {
+    const inv = (x) => ((x > 0 && isFinite(x)) ? 1 / x : 0);
+    const k = inv(accMMs2) + inv(decMMs2);          // seconds per (mm/s) of ramp
+    if (k === 0 || vMaxMMs * k <= durationS) {
+      return vMaxMMs * (durationS - 0.5 * vMaxMMs * k);
+    }
+    const vp = durationS / k;
+    return 0.5 * vp * durationS;
+  }
+
   // Box2D becomes unstable above ~16 ms per step. When the caller hands the
   // engine a larger dt (e.g. via speedMult > 1), break it into sub-steps.
   function computeSubSteps(dtSeconds, maxStepSeconds) {
@@ -139,6 +191,8 @@
     steeringToWheels,
     wheelsToBodyVelocity,
     computeMoveDuration,
+    speedProfile,
+    distanceForDuration,
     computeSubSteps,
     clampRobotPose,
   };

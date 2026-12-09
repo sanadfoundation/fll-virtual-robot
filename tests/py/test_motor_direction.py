@@ -86,3 +86,62 @@ class TestRunToAbsoluteDirectionDelta(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestMotionParametersReachBridge(unittest.TestCase):
+    """acceleration / deceleration / stop kwargs must be forwarded (#12)."""
+
+    def setUp(self):
+        mock_js.bridge_mock.install()
+
+    def _last(self):
+        return mock_js.bridge_mock.all()[-1]
+
+    def test_pair_move_for_degrees_forwards_all_three(self):
+        sb.motor_pair.move_for_degrees(0, 360, 0, velocity=500,
+                                       stop=sb.motor.COAST, acceleration=250, deceleration=750)
+        c = self._last()
+        self.assertEqual((c['stop'], c['acceleration'], c['deceleration']), (0, 250, 750))
+
+    def test_pair_move_for_time_forwards_all_three(self):
+        sb.motor_pair.move_for_time(0, 1000, 0, stop=sb.motor.HOLD, acceleration=5000, deceleration=50)
+        c = self._last()
+        self.assertEqual((c['stop'], c['acceleration'], c['deceleration']), (2, 5000, 50))
+
+    def test_pair_tank_moves_forward_all_three(self):
+        sb.motor_pair.move_tank_for_degrees(0, 360, 300, 200, stop=3, acceleration=111, deceleration=222)
+        c = self._last()
+        self.assertEqual((c['stop'], c['acceleration'], c['deceleration']), (3, 111, 222))
+        sb.motor_pair.move_tank_for_time(0, 300, 200, 1000, stop=0, acceleration=333, deceleration=444)
+        c = self._last()
+        self.assertEqual((c['stop'], c['acceleration'], c['deceleration']), (0, 333, 444))
+
+    def test_single_motor_moves_forward_all_three(self):
+        sb.motor.run_for_degrees('A', 90, 300, stop=0, acceleration=10, deceleration=20)
+        c = self._last()
+        self.assertEqual((c['stop'], c['acceleration'], c['deceleration']), (0, 10, 20))
+        sb.motor.run_for_time('A', 500, 300, stop=2, acceleration=30, deceleration=40)
+        c = self._last()
+        self.assertEqual((c['stop'], c['acceleration'], c['deceleration']), (2, 30, 40))
+        sb.motor.run_to_absolute_position('A', 90, 300, stop=3, acceleration=50, deceleration=60)
+        c = self._last()
+        self.assertEqual((c['stop'], c['acceleration'], c['deceleration']), (3, 50, 60))
+
+    def test_continuous_moves_forward_acceleration(self):
+        sb.motor_pair.move(0, 0, velocity=500, acceleration=2000)
+        self.assertEqual(self._last()['acceleration'], 2000)
+        sb.motor_pair.move_tank(0, 300, 300, acceleration=2500)
+        self.assertEqual(self._last()['acceleration'], 2500)
+        sb.motor.run('A', 400, acceleration=3000)
+        self.assertEqual(self._last()['acceleration'], 3000)
+
+    def test_defaults_match_lego(self):
+        sb.motor_pair.move_for_degrees(0, 360)
+        c = self._last()
+        self.assertEqual((c['stop'], c['acceleration'], c['deceleration']), (1, 1000, 1000))
+
+    def test_for_time_moves_carry_their_duration(self):
+        sb.motor_pair.move_for_time(0, 1500, 0, velocity=400)
+        self.assertEqual(self._last()['duration_ms'], 1500)
+        sb.motor_pair.move_tank_for_time(0, 300, 200, 750)
+        self.assertEqual(self._last()['duration_ms'], 750)

@@ -1288,7 +1288,7 @@ function registerGenerators(Blockly) {
     if (unit === 'rotations') distMM = `(Math.abs(${v}) * ${_WHEEL_CIRC_MM})`;
     else if (unit === 'degrees') distMM = `((Math.abs(${v}) / 360) * ${_WHEEL_CIRC_MM})`;
     else distMM = `(Math.abs(${v}) * ${_MM_PER_MS_AT_100} * 1000 * (_motorSpeed/100))`;
-    return `await window.sim._animateSingleMotor('${port}', _motorSpeed/100*${dir}, ${distMM});\n`;
+    return `await window.sim._animateSingleMotor('${port}', _motorSpeed/100*${dir}, ${distMM}, _motorOpts('${port}'));\n`;
   };
 
   js['flippermotor_motorGoDirectionToPosition'] = (block) => {
@@ -1300,7 +1300,7 @@ function registerGenerators(Blockly) {
     if (dir === 'clockwise') sign = '-1';
     else if (dir === 'counterclockwise') sign = '1';
     else sign = '(((window.sim.getMotorPosition("' + port + '") - ' + pos + ' + 540) % 360 - 180) > 0 ? -1 : 1)';
-    return `await window.sim._animateSingleMotor('${port}', _motorSpeed/100*${sign}, (Math.abs(${pos}) / 360) * ${_WHEEL_CIRC_MM});\n`;
+    return `await window.sim._animateSingleMotor('${port}', _motorSpeed/100*${sign}, (Math.abs(${pos}) / 360) * ${_WHEEL_CIRC_MM}, _motorOpts('${port}'));\n`;
   };
 
   js['flippermotor_motorStartDirection'] = (block) => {
@@ -1310,7 +1310,7 @@ function registerGenerators(Blockly) {
     // command stops it. _animateTank/_runMotion handle Infinity by looping
     // until _motorStopAndAwait (from a "stop motor" block) or sim.isRunning
     // flips false. The old 5000mm hack visibly stopped after ~14s.
-    return `window.sim._animateSingleMotor('${port}', _motorSpeed/100*${dir}, Infinity);\n`;
+    return `window.sim._animateSingleMotor('${port}', _motorSpeed/100*${dir}, Infinity, _motorOpts('${port}'));\n`;
   };
 
   // Per BACKLOG / audit 2026-05-13 follow-up: must scope to the chosen
@@ -1353,7 +1353,7 @@ function registerGenerators(Blockly) {
     else if (unit === 'rotations') distMM = `(${v} * _moveRotMM)`;
     else if (unit === 'degrees')  distMM = `((${v} / 360) * _moveRotMM)`;
     else                         distMM = `(${v} * _moveSpeed/100 * ${_MM_PER_MS_AT_100} * 1000)`;
-    return `_distMoved += ${distMM} / 10;\nawait window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*${dir}, _moveSpeed/100*${dir}, ${distMM});\n`;
+    return `_distMoved += ${distMM} / 10;\nawait window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*${dir}, _moveSpeed/100*${dir}, ${distMM}, _moveOpts());\n`;
   };
 
   js['flippermove_startMove'] = (block) => {
@@ -1361,7 +1361,7 @@ function registerGenerators(Blockly) {
     // Infinity + fire-and-forget — see flippermotor_motorStartDirection above.
     // _runPairMotion's preempt logic (#47) handles a forever-loop that re-calls
     // start before the prior motion ends.
-    return `window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*${dir}, _moveSpeed/100*${dir}, Infinity);\n`;
+    return `window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*${dir}, _moveSpeed/100*${dir}, Infinity, _moveOpts());\n`;
   };
 
   js['flippermove_steer'] = (block) => {
@@ -1372,13 +1372,13 @@ function registerGenerators(Blockly) {
     if (unit === 'rotations')      distMM = `(${v} * _moveRotMM)`;
     else if (unit === 'degrees')   distMM = `((${v} / 360) * _moveRotMM)`;
     else                           distMM = `(${v} * _moveSpeed/100 * ${_MM_PER_MS_AT_100} * 1000)`;
-    return `{ const _s = (${steer})/100; _distMoved += ${distMM} / 10; await window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*(1+_s), _moveSpeed/100*(1-_s), ${distMM}); }\n`;
+    return `{ const _s = (${steer})/100; _distMoved += ${distMM} / 10; await window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*(1+_s), _moveSpeed/100*(1-_s), ${distMM}, _moveOpts()); }\n`;
   };
 
   js['flippermove_startSteer'] = (block) => {
     const steer = String(Number(block.getFieldValue('STEERING')) || 0);
     // Infinity + fire-and-forget — see flippermove_startMove above.
-    return `{ const _s = (${steer})/100; window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*(1+_s), _moveSpeed/100*(1-_s), Infinity); }\n`;
+    return `{ const _s = (${steer})/100; window.sim._runPairMotion(_movePairL, _movePairR, _moveSpeed/100*(1+_s), _moveSpeed/100*(1-_s), Infinity, _moveOpts()); }\n`;
   };
 
   // _pairStopAndAwait halts only the in-flight pair-motion and waits for it
@@ -1984,7 +1984,7 @@ function registerGenerators(Blockly) {
   js['flippermoremove_startDualSpeed'] = (b) => {
     const l = val(b,'LEFT','50'), r = val(b,'RIGHT','50');
     // Infinity + fire-and-forget — see flippermove_startMove above.
-    return `window.sim._runPairMotion(_movePairL, _movePairR, (${l})/100, (${r})/100, Infinity);\n`;
+    return `window.sim._runPairMotion(_movePairL, _movePairR, (${l})/100, (${r})/100, Infinity, _moveOpts());\n`;
   };
 
   js['flippermoremove_movementSetAcceleration'] = (b) => `_moveAccel = '${b.getFieldValue('ACCELERATION')}';\n`;
@@ -1995,14 +1995,14 @@ function registerGenerators(Blockly) {
     const port = b.getFieldValue('PORT');
     const pos  = val(b,'POSITION','0');
     const spd  = val(b,'SPEED','100');
-    return `await window.sim._animateSingleMotor('${port}', (${spd})/100, (Math.abs(${pos}) / 360) * ${_WHEEL_CIRC_MM});\n`;
+    return `await window.sim._animateSingleMotor('${port}', (${spd})/100, (Math.abs(${pos}) / 360) * ${_WHEEL_CIRC_MM}, _motorOpts('${port}'));\n`;
   };
 
   js['flippermoremotor_motorStartPower'] = (b) => {
     const port = b.getFieldValue('PORT');
     const pwr  = val(b,'POWER','100');
     // Infinity + fire-and-forget — see flippermotor_motorStartDirection above.
-    return `window.sim._animateSingleMotor('${port}', (${pwr})/100, Infinity);\n`;
+    return `window.sim._animateSingleMotor('${port}', (${pwr})/100, Infinity, _motorOpts('${port}'));\n`;
   };
 
   js['flippermoremotor_motorSetStopMethod'] = (b) => {
@@ -4046,6 +4046,21 @@ function generateBlocklyJS(workspace) {
     `var _moveAccel     = '3000 3000';`,
     `var _motorStop     = {};`,
     `var _motorAccel    = {};`,
+    // Motion options handed to the simulator (#12). _stopMethod / _motorStop
+    // hold the dropdown values ('0' brake, '1' hold, '2' coast, '3' continue);
+    // _moveAccel / _motorAccel hold "accel decel" in wheel deg/s^2.
+    `var _STOP_NAMES   = { '0': 'brake', '1': 'hold', '2': 'coast', '3': 'continue' };`,
+    `function _accelOpts(accel, stop) {
+       const p = String(accel).split(' ');
+       return { acceleration: Number(p[0]), deceleration: Number(p[1] != null ? p[1] : p[0]),
+                stop: _STOP_NAMES[String(stop)] || 'brake' };
+     }`,
+    `function _moveOpts()      { return _accelOpts(_moveAccel, _stopMethod); }`,
+    `function _motorOpts(port) {
+       const a = _motorAccel[port];
+       if (a) return _accelOpts(a, _motorStop[port]);
+       return { stop: _STOP_NAMES[String(_motorStop[port] != null ? _motorStop[port] : '0')] || 'brake' };
+     }`,
     `var _motorRelOffset= {};`,
     // Event-hat runtime state.
     `var _hats     = [];`,

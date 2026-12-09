@@ -180,13 +180,15 @@ class motor:
     def run_for_degrees(port, degrees, velocity=360, *, stop=1, acceleration=1000, deceleration=1000):
         letter = _require(port, 'motor', 'motor.run_for_degrees')
         _motor_velocities[letter] = int(velocity)
-        return _bridge_call({'type': 'motor_degrees', 'port': letter, 'degrees': degrees, 'velocity': velocity})
+        return _bridge_call({'type': 'motor_degrees', 'port': letter, 'degrees': degrees, 'velocity': velocity,
+                             'stop': stop, 'acceleration': acceleration, 'deceleration': deceleration})
 
     @staticmethod
     def run_for_time(port, duration, velocity=360, *, stop=1, acceleration=1000, deceleration=1000):
         letter = _require(port, 'motor', 'motor.run_for_time')
         _motor_velocities[letter] = int(velocity)
-        return _bridge_call({'type': 'motor_time', 'port': letter, 'time_ms': duration, 'velocity': velocity})
+        return _bridge_call({'type': 'motor_time', 'port': letter, 'time_ms': duration, 'velocity': velocity,
+                             'stop': stop, 'acceleration': acceleration, 'deceleration': deceleration})
 
     @staticmethod
     def run_to_absolute_position(port, position, velocity=360, *, direction=2, stop=1, acceleration=1000, deceleration=1000):
@@ -211,7 +213,8 @@ class motor:
             delta = cw if cw <= 180 else cw - 360
         return _bridge_call({'type': 'motor_degrees', 'port': letter,
                              'degrees': delta, 'velocity': velocity,
-                             'direction': int(direction)})
+                             'direction': int(direction),
+                             'stop': stop, 'acceleration': acceleration, 'deceleration': deceleration})
 
     @staticmethod
     def run_to_relative_position(port, position, velocity=360, *, stop=1, acceleration=1000, deceleration=1000):
@@ -229,7 +232,8 @@ class motor:
     def run(port, velocity=360, *, acceleration=1000):
         letter = _require(port, 'motor', 'motor.run')
         _motor_velocities[letter] = int(velocity)
-        return _bridge_call({'type': 'motor_run', 'port': letter, 'velocity': velocity})
+        return _bridge_call({'type': 'motor_run', 'port': letter, 'velocity': velocity,
+                             'acceleration': acceleration})
 
     @staticmethod
     def stop(port, *, stop=1):
@@ -295,30 +299,36 @@ class motor_pair:
 
     @staticmethod
     def move(pair, steering, *, velocity=360, acceleration=1000):
-        return _bridge_call({'type': 'start', 'pair_id': pair, 'steering': steering, 'speed': velocity})
+        return _bridge_call({'type': 'start', 'pair_id': pair, 'steering': steering, 'speed': velocity,
+                             'acceleration': acceleration})
 
     @staticmethod
     def move_for_degrees(pair, degrees, steering=0, *, velocity=360, stop=1, acceleration=1000, deceleration=1000):
         return _bridge_call({'type': 'move', 'pair_id': pair, 'steering': steering,
-                             'speed': velocity, 'amount': degrees, 'unit': 'degrees'})
+                             'speed': velocity, 'amount': degrees, 'unit': 'degrees',
+                             'stop': stop, 'acceleration': acceleration, 'deceleration': deceleration})
 
     @staticmethod
     def move_for_time(pair, duration, steering=0, *, velocity=360, stop=1, acceleration=1000, deceleration=1000):
         degrees = velocity * (duration / 1000.0)
         return _bridge_call({'type': 'move', 'pair_id': pair, 'steering': steering,
-                             'speed': velocity, 'amount': degrees, 'unit': 'degrees'})
+                             'speed': velocity, 'amount': degrees, 'unit': 'degrees',
+                             'duration_ms': duration,
+                             'stop': stop, 'acceleration': acceleration, 'deceleration': deceleration})
 
     @staticmethod
     def move_tank(pair, left_velocity, right_velocity, *, acceleration=1000):
         return _bridge_call({'type': 'start_tank', 'pair_id': pair,
-                             'left_speed': left_velocity, 'right_speed': right_velocity})
+                             'left_speed': left_velocity, 'right_speed': right_velocity,
+                             'acceleration': acceleration})
 
     @staticmethod
     def move_tank_for_degrees(pair, degrees, left_velocity, right_velocity,
                               *, stop=1, acceleration=1000, deceleration=1000):
         return _bridge_call({'type': 'move_tank', 'pair_id': pair,
                              'left_speed': left_velocity, 'right_speed': right_velocity,
-                             'amount': degrees, 'unit': 'degrees'})
+                             'amount': degrees, 'unit': 'degrees',
+                             'stop': stop, 'acceleration': acceleration, 'deceleration': deceleration})
 
     @staticmethod
     def move_tank_for_time(pair, left_velocity, right_velocity, duration,
@@ -327,7 +337,9 @@ class motor_pair:
         degrees = max_v * (duration / 1000.0)
         return _bridge_call({'type': 'move_tank', 'pair_id': pair,
                              'left_speed': left_velocity, 'right_speed': right_velocity,
-                             'amount': degrees, 'unit': 'degrees'})
+                             'amount': degrees, 'unit': 'degrees',
+                             'duration_ms': duration,
+                             'stop': stop, 'acceleration': acceleration, 'deceleration': deceleration})
 
     @staticmethod
     def stop(pair, *, stop=1):
