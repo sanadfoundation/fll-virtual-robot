@@ -164,3 +164,52 @@ test('move_tank: asymmetric speeds preserved through dispatch', async () => {
   assert.ok(close(c.leftV, 1.0));
   assert.ok(close(c.rightV, -0.36));
 });
+
+// ── Negative amounts reverse direction (#13) ────────────────────────────────
+
+test('move: negative degrees reverse both wheels and use |distance|', async () => {
+  const { sim, tankCalls } = createSimWithStub();
+  await sim._execCmd({ type: 'pair', pair_id: 0, left: 'A', right: 'B' });
+  await sim._execCmd({ type: 'move', pair_id: 0, steering: 0, speed: 400,
+                       amount: -360, unit: 'degrees' });
+  assert.strictEqual(tankCalls.length, 1);
+  assert.ok(close(tankCalls[0].leftV,  -0.4));
+  assert.ok(close(tankCalls[0].rightV, -0.4));
+  assert.ok(tankCalls[0].distMM > 0, 'distance handed to the animator is positive');
+});
+
+test('move: positive degrees with negative speed still drive backwards', async () => {
+  const { sim, tankCalls } = createSimWithStub();
+  await sim._execCmd({ type: 'pair', pair_id: 0, left: 'A', right: 'B' });
+  await sim._execCmd({ type: 'move', pair_id: 0, steering: 0, speed: -400,
+                       amount: 360, unit: 'degrees' });
+  assert.ok(close(tankCalls[0].leftV, -0.4));
+});
+
+test('move: negative degrees AND negative speed drive forwards', async () => {
+  const { sim, tankCalls } = createSimWithStub();
+  await sim._execCmd({ type: 'pair', pair_id: 0, left: 'A', right: 'B' });
+  await sim._execCmd({ type: 'move', pair_id: 0, steering: 0, speed: -400,
+                       amount: -360, unit: 'degrees' });
+  assert.ok(close(tankCalls[0].leftV, 0.4));
+});
+
+test('move_tank: negative degrees reverse both wheels', async () => {
+  const { sim, tankCalls } = createSimWithStub();
+  await sim._execCmd({ type: 'pair', pair_id: 0, left: 'A', right: 'B' });
+  await sim._execCmd({ type: 'move_tank', pair_id: 0, left_speed: 500, right_speed: 250,
+                       amount: -360, unit: 'degrees' });
+  assert.ok(close(tankCalls[0].leftV,  -0.5));
+  assert.ok(close(tankCalls[0].rightV, -0.25));
+  assert.ok(tankCalls[0].distMM > 0);
+});
+
+test('motor_degrees: negative degrees reverse the motor', async () => {
+  const sim = createSim();
+  sim.isRunning = true;
+  const calls = [];
+  sim._animateSingleMotor = async (port, v, distMM) => { calls.push({ port, v, distMM }); };
+  await sim._execCmd({ type: 'motor_degrees', port: 'A', degrees: -90, velocity: 360 });
+  assert.ok(close(calls[0].v, -0.36));
+  assert.ok(calls[0].distMM > 0);
+});
