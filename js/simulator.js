@@ -297,6 +297,7 @@ class RobotSimulator {
     this._FORCE_DECAY   = 0.5;
     this._FORCE_RAMP_MS = 1000;
     this._FORCE_MAX_N   = 10;
+    this._WALL_PRESS_FORCE_N = 5;   // synthetic force for a bumper pressed into a wall (#32)
 
     // Box2D physics — initialised asynchronously. Spike commands and reset()
     // both await `_physicsReady` before touching the world.
@@ -1605,8 +1606,7 @@ class RobotSimulator {
       const f = this._frictionMultiplier;
       this.physics.setKinematicVelocity(this.robotBody, v.vx * f, v.vy * f, v.angVel * f);
       const stepResult = this.physics.step(physDt_s);
-      const impulseJ   = (stepResult && stepResult.force_impulses && stepResult.force_impulses.C) || 0;
-      this._applyForceImpulse(impulseJ, physDt_s, impulseJ > 0);
+      const physImpulseJ = (stepResult && stepResult.force_impulses && stepResult.force_impulses.C) || 0;
 
       const pose = this.physics.readPose(this.robotBody);
       // Box2D v2.4 does not generate contacts between kinematic and static
@@ -1614,15 +1614,25 @@ class RobotSimulator {
       // engine. Clamp the centre so the rotated chassis+bumper AABB stays
       // inside the field, and write the clamped pose back so Box2D's idea of
       // the robot position stays aligned with what we render.
+      const wallGeom = {
+        bodyW: ROBOT_BODY_W, bodyH: ROBOT_BODY_H, bumperDepth: BUMPER_DEPTH_MM,
+        bumperWidth: BUMPER_WIDTH_MM,
+        fieldW: FIELD_W_MM, fieldH: FIELD_H_MM,
+        walls: (this._walls || []).map(w => w.cfg),
+      };
       const clamped = window.kinematics.clampRobotPose(
-        { x: pose.x, y: pose.y, angle: pose.angle },
-        { bodyW: ROBOT_BODY_W, bodyH: ROBOT_BODY_H, bumperDepth: BUMPER_DEPTH_MM,
-          fieldW: FIELD_W_MM, fieldH: FIELD_H_MM,
-          walls: (this._walls || []).map(w => w.cfg) },
+        { x: pose.x, y: pose.y, angle: pose.angle }, wallGeom,
       );
       if (clamped.clamped) {
         this.physics.setKinematicPose(this.robotBody, clamped.x, clamped.y, pose.angle);
       }
+
+      // Force sensor: Box2D reports no impulse for kinematic-vs-static
+      // contacts, so a bumper pressed into a wall adds a synthetic impulse
+      // (#32). Physics impulses (e.g. pushing an obstacle) still count.
+      const wallImpulseJ = this._wallPressImpulse(clamped, pose.angle, wallGeom, physDt_s);
+      const impulseJ = Math.max(physImpulseJ, wallImpulseJ);
+      this._applyForceImpulse(impulseJ, physDt_s, impulseJ > 0);
       const prevX = this.robot.x;
       const prevY = this.robot.y;
       this.robot.x = clamped.x;
@@ -1835,6 +1845,18 @@ class RobotSimulator {
       if (p.left === port || p.right === port) return p;
     }
     return null;
+  }
+
+  // Synthetic force-sensor impulse (kg*m/s) for a front bumper pressed into a
+  // field wall: nonzero only on steps where the pose clamp actually pushed the
+  // robot back AND the bumper rectangle is the part touching the wall, so
+  // sliding along a wall with the chassis side doesn't trigger it.
+  _wallPressImpulse(clamped, angle, geom, dt_s) {
+    if (!clamped.clamped) return 0;
+    const touching = window.kinematics.bumperTouchesWall(
+      { x: clamped.x, y: clamped.y, angle }, geom,
+    );
+    return touching ? this._WALL_PRESS_FORCE_N * dt_s : 0;
   }
 
   // Single tick of the force-sensor pipeline. impulseJ is the sum of normal
