@@ -14,6 +14,24 @@ A browser-based simulator for FIRST LEGO League (FLL) robots using the Spike Pri
 - **Adjustable simulation speed** (0.25× to 4×)
 - **No build step** — plain HTML/CSS/JS served by any static file server
 
+## Architecture
+
+```mermaid
+flowchart LR
+  Blocks["<b>Blockly blocks</b><br/>drag-and-drop programs"]
+  Python["<b>Python worker</b><br/>Spike Prime v3 API<br/>(MicroPython in the browser)"]
+  Sim["<b>Simulator</b><br/>turns commands into robot<br/>motion and sensor readings"]
+  Physics["<b>Physics engine</b><br/>Box2D: collisions,<br/>obstacles, walls"]
+  UI["<b>UI renderer</b><br/>canvas field, robot,<br/>telemetry"]
+
+  Blocks -- "direct calls" --> Sim
+  Python <-- "commands and<br/>sensor values<br/>(message bridge)" --> Sim
+  Sim <-- "wheel speeds /<br/>position, contacts" --> Physics
+  Sim -- "robot state" --> UI
+```
+
+**Two ways to program, one simulator.** Blocks call the simulator directly; Python runs in a browser-side worker and talks to it over a message bridge. Both end up in the same command layer, so the two modes behave identically. Details: [docs/architecture.md](docs/architecture.md), [docs/constraints.md](docs/constraints.md).
+
 ## Getting Started
 
 ```bash
@@ -168,24 +186,6 @@ js/
 py/
   spike_bridge.py       — Spike Prime v3 API (runs in MicroPython WASM via PyScript)
 ```
-
-## Architecture
-
-```mermaid
-flowchart LR
-  Blocks["<b>Blockly blocks</b><br/>drag-and-drop programs"]
-  Python["<b>Python worker</b><br/>Spike Prime v3 API<br/>(MicroPython in the browser)"]
-  Sim["<b>Simulator</b><br/>turns commands into robot<br/>motion and sensor readings"]
-  Physics["<b>Physics engine</b><br/>Box2D: collisions,<br/>obstacles, walls"]
-  UI["<b>UI renderer</b><br/>canvas field, robot,<br/>telemetry"]
-
-  Blocks -- "direct calls" --> Sim
-  Python <-- "commands and<br/>sensor values<br/>(message bridge)" --> Sim
-  Sim <-- "wheel speeds /<br/>position, contacts" --> Physics
-  Sim -- "robot state" --> UI
-```
-
-**Two ways to program, one simulator.** Blocks call the simulator directly; Python runs in a browser-side worker and talks to it over a message bridge. Both end up in the same command layer, so the two modes behave identically. Details: [docs/architecture.md](docs/architecture.md), [docs/constraints.md](docs/constraints.md).
 
 ## How It Works
 
