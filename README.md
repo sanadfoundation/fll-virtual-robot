@@ -6,13 +6,32 @@ A browser-based simulator for FIRST LEGO League (FLL) robots using the Spike Pri
 
 ## Features
 
-- **Python editor** with syntax highlighting, line numbers, and Spike Prime v3 autocomplete
-- **Blockly drag-and-drop** programming mode for beginners
-- **2D top-down simulation** of a differential-drive robot on an FLL-scale mat (2362 × 1143 mm)
-- **Full Spike Prime v3 API** — `motor_pair`, `motor`, `color_sensor`, `distance_sensor`, `force_sensor`, `hub`, `color`, `Port`, `wait`
-- **Live telemetry panel** showing robot X/Y position, heading, color sensor, and distance sensor
-- **Adjustable simulation speed** (0.25× to 4×)
+- **Python editor** (Monaco) with syntax highlighting, Spike Prime v3 autocomplete, and hover docs
+- **Blockly drag-and-drop** programming for beginners, including My Blocks (custom procedures)
+- **2D top-down simulation** of a differential-drive robot on an FLL-scale mat (2362 × 1143 mm), with Box2D physics for walls and obstacles
+- **Spike Prime v3 API** — `motor_pair`, `motor`, `color_sensor`, `distance_sensor`, `force_sensor`, `hub` (light matrix, sound, motion sensor, buttons), `runloop`, and more
+- **Missions** — scored challenges with zones, sensors, and contacts, plus an in-browser mission editor
+- **Open and save `.llsp3` files** from the official LEGO Spike app (Python and Word Blocks)
+- **Live panels** — position and heading readout, live variable watch, console, and a canvas ruler
 - **No build step** — plain HTML/CSS/JS served by any static file server
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Blocks["<b>Blockly blocks</b><br/>drag-and-drop programs"]
+  Python["<b>Python worker</b><br/>Spike Prime v3 API<br/>(MicroPython in the browser)"]
+  Sim["<b>Simulator</b><br/>turns commands into robot<br/>motion and sensor readings"]
+  Physics["<b>Physics engine</b><br/>Box2D: collisions,<br/>obstacles, walls"]
+  UI["<b>UI renderer</b><br/>canvas field, robot,<br/>telemetry"]
+
+  Blocks -- "direct calls" --> Sim
+  Python <-- "commands and<br/>sensor values<br/>(message bridge)" --> Sim
+  Sim <-- "wheel speeds /<br/>position, contacts" --> Physics
+  Sim -- "robot state" --> UI
+```
+
+**Two ways to program, one simulator.** Blocks call the simulator directly; Python runs in a browser-side worker and talks to it over a message bridge. Both end up in the same command layer, so the two modes behave identically. Details: [docs/architecture.md](docs/architecture.md), [docs/constraints.md](docs/constraints.md).
 
 ## Getting Started
 
@@ -31,50 +50,48 @@ Then open [http://localhost:8787](http://localhost:8787) in Chrome or Firefox.
 
 ## Usage
 
+Create a project with the **New** button in the header (🐍 Python or 🧱 Blocks). A project is one or the other; it doesn't switch between modes.
+
 ### Python mode
 
-Write standard Spike Prime v3 Python. All API modules are pre-imported — no `import` statements needed.
+Write standard Spike Prime v3 Python: import the modules you need, put your code in an `async def main()`, and start it with `runloop.run(main())`. Motion and timing calls are awaited.
 
 ```python
-# Pair the drive motors
-motor_pair.pair(motor_pair.PAIR_1, Port.A, Port.B)
+from hub import port
+import motor_pair
+import color_sensor
+import runloop
 
-# Move forward 30 cm
-motor_pair.move(motor_pair.PAIR_1, 0, 500, 30, 'cm')
+async def main():
+    # Pair the drive motors
+    motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)
 
-# Turn right 90°
-motor_pair.move_tank(motor_pair.PAIR_1, 500, -500, 180, 'degrees')
+    # Drive forward 1000 degrees of wheel rotation
+    await motor_pair.move_for_degrees(motor_pair.PAIR_1, 1000, 0, velocity=720)
 
-# Display and beep
-hub.light_matrix.write('Done')
-hub.speaker.beep(72, 0.4)
-print('Mission complete!')
+    # Pivot right
+    await motor_pair.move_tank_for_time(motor_pair.PAIR_1, 360, -360, 500)
+
+    print('Color:', color_sensor.color(port.C))
+
+runloop.run(main())
 ```
 
-Press **Run** or `Ctrl+Enter` to execute. The editor supports autocomplete — type `.` after any API object to see available methods, or press `Ctrl+Space` for global completions.
+Press **Run** or `Ctrl+Enter` to execute. Type `.` after any module for autocomplete, or press `Ctrl+Space` for global completions. Hover any API name for its signature and docs.
 
 ### Blockly mode
 
-Click the **Blocks** tab to switch to drag-and-drop programming. Available block categories:
-
-| Category | Blocks |
-|----------|--------|
-| Movement | Move forward/backward, Turn left/right, Move with steering, Move tank |
-| Motors | Run motor for rotations/degrees |
-| Sensors | Color sensor condition, Distance sensor condition |
-| Hub | Display text, Beep, Wait, Print |
-| Logic / Loops / Math / Text / Variables / Functions | Standard Blockly blocks |
+The toolbox follows the Spike app's Word Blocks categories: Movement, Motors, Sensors, Light, Sound, Events, Control, Operators, Variables, and My Blocks, plus extra motor, movement, and sensor blocks. See [docs/myblocks.md](docs/myblocks.md) for custom blocks.
 
 ### Controls
 
 | Control | Action |
 |---------|--------|
-| `Ctrl+Enter` / `Cmd+Enter` | Run program |
-| `Ctrl+Space` | Trigger autocomplete |
+| `Ctrl+Enter` / `Cmd+Enter` | Run program (Python) |
 | **Run** button | Run program |
-| **Stop** button | Stop simulation mid-run |
-| **Reset** button | Reset robot to start position |
-| Speed slider | Adjust simulation speed (0.25× – 4×) |
+| **Stop** button | Stop the program mid-run |
+| **Start over** button | Reset the robot to its start position |
+| **Settings** | Theme and position units (cm, mm, in) |
 
 ### Save / Load
 
@@ -82,118 +99,80 @@ Use **📂 Open** and **💾 Save** in the header to round-trip projects with th
 official LEGO Spike Prime app. Both Python and Word-Blocks `.llsp3` files are
 supported.
 
-- The active tab determines what gets saved (Python tab → Python `.llsp3`,
-  Blocks tab → Word-Blocks `.llsp3`).
-- Loading a file auto-switches to the matching tab.
+- A Python project saves as a Python `.llsp3`; a Blocks project saves as a Word-Blocks `.llsp3`.
+- Opening a file creates a project of the matching type.
 - The project-name input sets the download filename.
 
 ## API Reference
 
-All Spike Prime v3 modules are available as globals:
+The simulator implements the Spike Prime v3 Python API. The in-editor hover docs (`SPIKE_API` in `js/monaco_config.js`) are the source of truth for signatures; this is only a map of what's available:
 
-### `motor_pair`
+| Module | Covers |
+|--------|--------|
+| `motor_pair` | Pair two drive motors; `move`, `move_for_degrees`, `move_for_time`, `move_tank*`, `stop` |
+| `motor` | `run`, `run_for_degrees`, `run_for_time`, `run_to_*_position`, `stop`, position and velocity reads |
+| `color_sensor` | `color`, `reflection`, `rgbi` |
+| `distance_sensor` | `distance` (50 mm blind zone, as on hardware) |
+| `force_sensor` | `force`, `pressed`, `raw` |
+| `hub` | `light_matrix`, `sound`, `motion_sensor`, `button`, `light` |
+| `runloop` | `run`, `sleep_ms`, `until` |
+| `color`, `port`, `orientation` | Constants, e.g. `port.A`–`port.F` |
+| `app`, `device`, `color_matrix` | Spike app widgets and device-level access (partly stubbed) |
+| `sim` | Simulator-only extras, e.g. `from sim import watch` to show a variable in the Variables panel |
 
-```python
-motor_pair.pair(pair_id, left_port, right_port)
-motor_pair.move(pair_id, steering, speed=500, amount=0, unit='degrees')
-motor_pair.move_tank(pair_id, left_speed, right_speed, amount=0, unit='degrees')
-motor_pair.start(pair_id, steering=0, speed=500)
-motor_pair.start_tank(pair_id, left_speed, right_speed)
-motor_pair.stop(pair_id)
-# Constants: motor_pair.PAIR_1, PAIR_2, PAIR_3
-```
-
-`unit` accepts: `'degrees'`, `'rotations'`, `'cm'`, `'inches'`
-
-### `motor`
-
-```python
-motor.run_for_degrees(port, degrees, velocity=500)
-motor.run_for_time(port, duration_ms, velocity=500)
-motor.run(port, velocity=500)
-motor.stop(port)
-motor.get_position(port)
-```
-
-### `color_sensor`
-
-```python
-color_sensor.color(port)       # → color constant string
-color_sensor.reflection(port)  # → 0–100
-color_sensor.rgb(port)         # → (r, g, b)
-```
-
-### `distance_sensor`
-
-```python
-distance_sensor.distance(port)        # → mm
-distance_sensor.get_distance_cm(port) # → cm
-distance_sensor.presence(port)        # → bool
-```
-
-### `hub`
-
-```python
-hub.light_matrix.write('Hello')
-hub.light_matrix.set_pixel(x, y, brightness=100)
-hub.speaker.beep(note=60, seconds=0.2)
-hub.motion.get_yaw_angle()
-```
-
-### Constants
-
-```python
-Port.A, Port.B, Port.C, Port.D, Port.E, Port.F
-color.BLACK, color.RED, color.GREEN, color.YELLOW
-color.BLUE, color.WHITE, color.CYAN, color.MAGENTA, color.ORANGE, color.NONE
-```
-
-### `wait`
-
-```python
-wait(500)  # milliseconds
-```
+Hardware numbers the simulator models are listed in [docs/hardware-specs.md](docs/hardware-specs.md).
 
 ## Project Structure
 
 ```
 index.html              — App shell
-css/
-  style.css             — All styles
+css/                    — Styles
 js/
-  simulator.js          — RobotSimulator class (physics + canvas rendering)
-  blockly_config.js     — Custom Blockly block definitions and JS generators
-  autocomplete.js       — CodeMirror autocomplete for Spike Prime + MicroPython
-  main.js               — UI controller (editor, buttons, tabs, resize handle)
+  main.js               — UI controller: bootstrap, Run/Stop/Reset, project-type routing
+  simulator.js          — RobotSimulator: command dispatch, motion, sensors, canvas rendering
+  world_2d.js           — Box2D-WASM physics world (robot, obstacles, walls)
+  kinematics.js         — Differential-drive and steering maths
+  blockly_config.js     — Blockly block definitions and JS generators
+  monaco_config.js      — Monaco editor completions and hover docs for the Spike API
+  llsp3_*.js            — Import/export of LEGO Spike app (.llsp3) files
+  mission_*.js          — Missions: engine, library, and editor
 py/
   spike_bridge.py       — Spike Prime v3 API (runs in MicroPython WASM via PyScript)
+missions/               — Bundled mission definitions (JSON)
+tests/                  — JS and Python test suites
+docs/                   — Architecture, constraints, and extension guides
 ```
 
 ## How It Works
 
-Python code does not run concurrently with the animation. Execution follows two phases:
+Both programming modes drive the same simulator, in real time:
 
-1. **Compile phase** — MicroPython executes the user's script synchronously. Every API call (`motor_pair.move`, `wait`, etc.) appends a JSON command to an internal queue instead of blocking.
-2. **Animate phase** — Once the script finishes, JS receives the full command list and replays each command as a time-stepped canvas animation.
+- **Python** runs in a PyScript worker. Each API call (`motor_pair.move`, `color_sensor.color`, `wait`, ...) sends a JSON command to the page through `js.bridgeSend` and awaits the reply. The simulator executes the command as a time-stepped animation and replies when it finishes, with the current robot state attached.
+- **Blockly** generates JavaScript that calls the simulator directly, with no worker or message round-trip.
 
-This means sensor reads (`color_sensor.color()`, `distance_sensor.distance()`) return the simulator state at the time the script runs, not during playback. It keeps the runtime simple and avoids async Python entirely while keeping the API surface identical to real Spike Prime v3.
+Because every call waits for the simulator, sensor reads (`color_sensor.color()`, `distance_sensor.distance()`) reflect the robot's state at that moment of the animation, as on a real hub. Each tick, the simulator hands wheel speeds to the Box2D physics world, reads back the robot's pose and contacts, and updates the sensors and the canvas.
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
 | Python runtime | PyScript (MicroPython WASM) |
-| Simulation & rendering | HTML5 Canvas 2D API |
-| Code editor | CodeMirror 5 |
+| Physics | Box2D-WASM |
+| Rendering | HTML5 Canvas 2D API |
+| Code editor | Monaco |
 | Visual programming | Blockly 10.x |
+| Project files | JSZip (`.llsp3` import/export) |
 | Fonts | Exo 2 + JetBrains Mono (Google Fonts) |
 | Audio | Web Audio API |
-| Build tooling | None |
+| Build tooling | None (libraries load from CDNs) |
 
 ### Tests
 
-- JavaScript: `find tests/js -name '*.test.js' -print0 | xargs -0 node --test`
-- Python:     `python3 tests/py/run.py`
+```bash
+npm ci
+npm test                   # Python (MicroPython WASM) + JavaScript suites
+npm run test:py:cpython    # Python suite under CPython
+```
 
 ## License
 
