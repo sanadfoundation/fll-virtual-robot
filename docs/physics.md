@@ -31,3 +31,14 @@ rv = spd × (1 - steer)
 ```
 
 Same convention in `_execCmd('move')`, Blockly generators, and the `motor_pair.move` docstring.
+
+## Physics world (Box2D)
+
+`js/world_2d.js` wraps a Box2D-WASM world (loaded on demand from a CDN). The public API is in millimetres and radians; the engine itself runs in metres so its tolerances behave as designed.
+
+- **Robot:** a kinematic body driven by velocity. It pushes dynamic bodies but is never pushed back.
+- **Obstacles:** dynamic bodies with zero gravity (top-down view), so they move only when pushed.
+- **Walls:** a static perimeter.
+- **Robot vs. walls:** Box2D v2.4 reports no kinematic-vs-static contacts, so `clampRobotPose` in `js/kinematics.js` keeps the robot inside the field instead.
+- **Stepping:** steps are capped at 1/60 s and sub-stepped at high simulation speed for stability.
+- **Tests** use a stubbed Box2D (`tests/js/kinematic-physics.js`), so verify contact behaviour in the browser.

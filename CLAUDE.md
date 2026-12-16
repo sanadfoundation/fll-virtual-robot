@@ -18,7 +18,12 @@ See [docs/constraints.md](docs/constraints.md).
 2362 × 1143 mm, math y-up coordinates, robot spawns at `(350, 163)` heading north.
 See [docs/field.md](docs/field.md).
 
+## Docs
+
+See [docs/README.md](docs/README.md) for what each doc covers.
+
 ## Extending
 
 - [Adding a Spike API method or Blockly block](docs/extending.md)
 - [My Blocks (Scratch procedures)](docs/myblocks.md)
+- [Physics and motion model](docs/physics.md) · [Hardware specs](docs/hardware-specs.md)
