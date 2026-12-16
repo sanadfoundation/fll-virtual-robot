@@ -1916,6 +1916,7 @@ class RobotSimulator {
       yaw_dDeg:      this._yawDeciDeg(),
       color:         r.sensors.colorValue,
       reflection:    this.getColorSensorReflection(),
+      rgb:           this.getColorSensorRGB(),
       distance_mm:   r.sensors.distanceMM,
       motors:        { ...r.motors },
       force_dn:      f.dn,

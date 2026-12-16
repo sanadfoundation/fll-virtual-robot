@@ -43,3 +43,40 @@ test('round-trip: simulator emits "azure" (not "cyan") for a Light-Blue colorVal
   assert.ok(refl > 60 && refl < 80,
     `expected azure reflection ~70, got ${refl} (likely falling through to default 50)`);
 });
+
+// #22: rgbi() used to return a frozen (128,128,128,0) because _sensorState()
+// never emitted an 'rgb' key. It must now follow the colour under the sensor.
+test('round-trip: color_sensor.rgbi follows the colour under the sensor', async () => {
+  const { sim, mp, runUserCode } = await makeRoundtrip();
+  sim.robot.sensors.colorValue = 'red';   // COLOR_MAP red = #e74c3c = (231, 76, 60)
+
+  await runUserCode(`
+async def main():
+    global _rgbi
+    await runloop.sleep_ms(0)
+    _rgbi = color_sensor.rgbi('C')
+runloop.run(main())
+`);
+
+  const [r, g, b, i] = Array.from(mp.globals.get('_rgbi'));
+  assert.deepStrictEqual([r, g, b], [231, 76, 60]);
+  assert.strictEqual(i, Math.floor((231 + 76 + 60) / 3));
+});
+
+test('round-trip: color_sensor.rgbi distinguishes white from black', async () => {
+  const { sim, mp, runUserCode } = await makeRoundtrip();
+  const read = async (colour) => {
+    sim.robot.sensors.colorValue = colour;
+    await runUserCode(`
+async def main():
+    global _v
+    await runloop.sleep_ms(0)
+    _v = color_sensor.rgbi('C')
+runloop.run(main())
+`);
+    return Array.from(mp.globals.get('_v'));
+  };
+  const white = await read('white');
+  const black = await read('black');
+  assert.ok(white[3] > black[3], `white intensity ${white[3]} should exceed black ${black[3]}`);
+});
