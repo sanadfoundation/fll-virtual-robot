@@ -330,13 +330,9 @@ class TestKnownBugsTracked(unittest.TestCase):
         self.assertNotEqual(sb.color_sensor.rgbi('C'), (128, 128, 128, 0),
                             'rgbi still returning hardcoded default')
 
-    # runloop.until(predicate, timeout) never polls predicate.
-    # The bridge returns _NoopAwaitable; the predicate is unreachable.
-    @unittest.expectedFailure
     def test_runloop_until_polls_predicate(self):
         # Per LEGO docs: runloop.until(pred, timeout) awaits until pred()
         # returns truthy (or the timeout elapses).
-        # Today: returns _NoopAwaitable; pred is never called.
         counter = [0]
 
         def pred():
@@ -344,7 +340,7 @@ class TestKnownBugsTracked(unittest.TestCase):
             return counter[0] >= 3
 
         # Drive the awaitable through asyncio. If until actually polls,
-        # counter[0] reaches >= 3 before completion. Today it stays 0.
+        # counter[0] reaches >= 3 before completion.
         try:
             import asyncio
         except ImportError:

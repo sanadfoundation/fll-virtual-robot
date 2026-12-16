@@ -644,9 +644,31 @@ class runloop:
     def sleep_ms(duration):
         return _bridge_call({'type': 'wait', 'ms': int(duration)})
 
+    # Poll interval (simulated ms) between predicate checks.
+    _UNTIL_POLL_MS = 10
+
     @staticmethod
-    def until(function, timeout=0):
-        return _NoopAwaitable()
+    async def until(function, timeout=0):
+        """Wait until `function()` returns a truthy value.
+
+        `timeout` is in ms; 0 (or None) means wait forever. Returns True when
+        the predicate was satisfied and False if the timeout elapsed first.
+        `function` may be a plain callable or an async one. Polling goes
+        through the bridge's `wait`, so it honours the simulator speed
+        multiplier and yields to the event loop (the program stays stoppable).
+        """
+        step = runloop._UNTIL_POLL_MS
+        waited = 0
+        while True:
+            result = function()
+            if hasattr(result, 'send'):          # coroutine / MicroPython generator
+                result = await result
+            if result:
+                return True
+            if timeout and waited >= timeout:
+                return False
+            await _bridge_call({'type': 'wait', 'ms': step})
+            waited += step
 
 
 def wait(ms):
