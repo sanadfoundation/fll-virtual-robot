@@ -135,7 +135,41 @@
     };
   }
 
+  // True when the robot's front bumper rectangle touches the field boundary or
+  // any wall AABB (within `tol` mm). Box2D never reports kinematic-vs-static
+  // contacts, so the force sensor needs this geometric test to notice a wall
+  // press. Same pose/geom conventions as clampRobotPose; geom.bumperWidth is
+  // the bumper's lateral size.
+  function bumperTouchesWall(pose, geom, tol) {
+    const t = (tol == null) ? 1 : tol;
+    const x0 = geom.bodyH / 2;
+    const x1 = x0 + geom.bumperDepth;
+    const hw = geom.bumperWidth / 2;
+    const cos = Math.cos(pose.angle);
+    const sin = Math.sin(pose.angle);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [lx, ly] of [[x0, -hw], [x0, hw], [x1, -hw], [x1, hw]]) {
+      const wx = pose.x + lx * cos - ly * sin;
+      const wy = pose.y + lx * sin + ly * cos;
+      if (wx < minX) minX = wx;
+      if (wx > maxX) maxX = wx;
+      if (wy < minY) minY = wy;
+      if (wy > maxY) maxY = wy;
+    }
+    if (minX <= t || minY <= t || maxX >= geom.fieldW - t || maxY >= geom.fieldH - t) {
+      return true;
+    }
+    for (const w of (geom.walls || [])) {
+      if (maxX >= w.x - t && minX <= w.x + w.w + t &&
+          maxY >= w.y - t && minY <= w.y + w.h + t) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   return {
+    bumperTouchesWall,
     steeringToWheels,
     wheelsToBodyVelocity,
     computeMoveDuration,
