@@ -1404,8 +1404,7 @@ class RobotSimulator {
           if (cmd.type === 'start') {
             const spd   = cmd.speed / 1000;
             const steer = (cmd.steering || 0) / 100;
-            leftV  = spd * (1 + steer);
-            rightV = spd * (1 - steer);
+            ({ leftV, rightV } = window.kinematics.steeringToWheels(spd, steer));
           } else {
             leftV  = cmd.left_speed  / 1000;
             rightV = cmd.right_speed / 1000;

@@ -8,8 +8,9 @@ const close = (a, b, tol = 1e-9) => Math.abs(a - b) <= tol;
 
 // ── steeringToWheels ─────────────────────────────────────────────────────────
 //
-// Spike `move` semantics: speed × (1 + steer) on the left wheel, speed ×
-// (1 - steer) on the right. Positive steer = right turn = left wheel faster.
+// SPIKE 3 semantics: the outside wheel always runs at `speed`; the inside wheel
+// ramps from `speed` (steer 0) through 0 (steer ±0.5, pivot) to `-speed`
+// (steer ±1, spin). Positive steer = right turn = right wheel is the inside one.
 
 test('steeringToWheels: straight forward', () => {
   const { leftV, rightV } = k.steeringToWheels(1.0, 0);
@@ -17,16 +18,28 @@ test('steeringToWheels: straight forward', () => {
   assert.strictEqual(rightV, 1);
 });
 
-test('steeringToWheels: full right turn drives left wheel double, right wheel zero', () => {
-  const { leftV, rightV } = k.steeringToWheels(1.0, 1.0);
-  assert.strictEqual(leftV, 2);
+test('steeringToWheels: steering 0.5 pivots right — right wheel stationary', () => {
+  const { leftV, rightV } = k.steeringToWheels(1.0, 0.5);
+  assert.strictEqual(leftV, 1);
   assert.strictEqual(rightV, 0);
 });
 
-test('steeringToWheels: full left turn drives right wheel double, left wheel zero', () => {
-  const { leftV, rightV } = k.steeringToWheels(1.0, -1.0);
+test('steeringToWheels: steering -0.5 pivots left — left wheel stationary', () => {
+  const { leftV, rightV } = k.steeringToWheels(1.0, -0.5);
   assert.strictEqual(leftV, 0);
-  assert.strictEqual(rightV, 2);
+  assert.strictEqual(rightV, 1);
+});
+
+test('steeringToWheels: steering 1.0 spins right — wheels opposite, equal speed', () => {
+  const { leftV, rightV } = k.steeringToWheels(1.0, 1.0);
+  assert.strictEqual(leftV, 1);
+  assert.strictEqual(rightV, -1);
+});
+
+test('steeringToWheels: steering -1.0 spins left — wheels opposite, equal speed', () => {
+  const { leftV, rightV } = k.steeringToWheels(1.0, -1.0);
+  assert.strictEqual(leftV, -1);
+  assert.strictEqual(rightV, 1);
 });
 
 test('steeringToWheels: straight reverse', () => {
@@ -36,10 +49,22 @@ test('steeringToWheels: straight reverse', () => {
 });
 
 test('steeringToWheels: gentle right arc has both wheels positive, left faster', () => {
-  const { leftV, rightV } = k.steeringToWheels(0.5, 0.5);
-  assert.strictEqual(leftV, 0.75);
-  assert.strictEqual(rightV, 0.25);
+  const { leftV, rightV } = k.steeringToWheels(1.0, 0.25);
+  assert.strictEqual(leftV, 1);
+  assert.strictEqual(rightV, 0.5);
   assert.ok(leftV > rightV, 'left wheel faster on a right turn');
+});
+
+test('steeringToWheels: speed scales both wheels', () => {
+  const { leftV, rightV } = k.steeringToWheels(0.5, 1.0);
+  assert.strictEqual(leftV, 0.5);
+  assert.strictEqual(rightV, -0.5);
+});
+
+test('steeringToWheels: out-of-range steering is clamped to ±1', () => {
+  const { leftV, rightV } = k.steeringToWheels(1.0, 3);
+  assert.strictEqual(leftV, 1);
+  assert.strictEqual(rightV, -1);
 });
 
 test('steeringToWheels: zero speed produces zero output regardless of steering', () => {
