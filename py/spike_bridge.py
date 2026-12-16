@@ -304,7 +304,10 @@ class motor_pair:
 
     @staticmethod
     def move_for_time(pair, duration, steering=0, *, velocity=360, stop=1, acceleration=1000, deceleration=1000):
-        degrees = velocity * (duration / 1000.0)
+        # Direction comes from the velocity's sign. `amount` is a magnitude:
+        # the simulator reads a negative amount as "run backwards", so a
+        # negative velocity must not also negate the amount.
+        degrees = abs(velocity) * (duration / 1000.0)
         return _bridge_call({'type': 'move', 'pair_id': pair, 'steering': steering,
                              'speed': velocity, 'amount': degrees, 'unit': 'degrees'})
 

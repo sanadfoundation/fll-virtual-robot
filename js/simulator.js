@@ -1372,21 +1372,24 @@ class RobotSimulator {
         const distMM = this._amountToMM(cmd.amount, cmd.unit);
         const spd    = cmd.speed / 1000;            // normalize -1..1
         const steer  = (cmd.steering || 0) / 100;   // -1..1
-        const { leftV, rightV } = window.kinematics.steeringToWheels(spd, steer);
+        const wheels = window.kinematics.steeringToWheels(spd, steer);
+        const m = this._signedMotion(wheels.leftV, wheels.rightV, distMM);
         await this._runMotion(
           this._descriptorForPair(cmd.pair_id),
-          () => this._animateTank(leftV, rightV, distMM),
+          () => this._animateTank(m.leftV, m.rightV, m.distMM),
         );
         break;
       }
 
       case 'move_tank': {
-        const distMM = this._amountToMM(cmd.amount, cmd.unit);
-        const leftV  = cmd.left_speed  / 1000;
-        const rightV = cmd.right_speed / 1000;
+        const m = this._signedMotion(
+          cmd.left_speed  / 1000,
+          cmd.right_speed / 1000,
+          this._amountToMM(cmd.amount, cmd.unit),
+        );
         await this._runMotion(
           this._descriptorForPair(cmd.pair_id),
-          () => this._animateTank(leftV, rightV, distMM),
+          () => this._animateTank(m.leftV, m.rightV, m.distMM),
         );
         break;
       }
@@ -1424,9 +1427,11 @@ class RobotSimulator {
         break;
 
       case 'motor_degrees': {
-        const distMM = (cmd.degrees / 360) * WHEEL_CIRC_MM;
-        const v = (cmd.velocity || 500) / 1000;
-        await this._animateSingleMotor(cmd.port, v, distMM);
+        // A negative `degrees` reverses the motor (SPIKE 3 semantics), the
+        // same as it does for the pair moves above.
+        const m = this._signedMotion((cmd.velocity || 500) / 1000, 0,
+                                     (cmd.degrees / 360) * WHEEL_CIRC_MM);
+        await this._animateSingleMotor(cmd.port, m.leftV, m.distMM);
         break;
       }
 
@@ -1539,6 +1544,14 @@ class RobotSimulator {
   }
 
   // ── Movement helpers ────────────────────────────────────────────────────────
+
+  // SPIKE 3: a negative distance/degrees value means "run backwards". The
+  // animation loop works on |distance| and takes direction from the wheel
+  // velocities' sign, so fold a negative distance into the velocities here.
+  _signedMotion(leftV, rightV, distMM) {
+    if (distMM < 0) return { leftV: -leftV, rightV: -rightV, distMM: -distMM };
+    return { leftV, rightV, distMM };
+  }
 
   _amountToMM(amount, unit) {
     switch (unit) {
