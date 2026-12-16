@@ -176,42 +176,53 @@ wait(500)  # milliseconds
 
 ```
 index.html              — App shell
-css/
-  style.css             — All styles
+css/                    — Styles
 js/
-  simulator.js          — RobotSimulator class (physics + canvas rendering)
-  blockly_config.js     — Custom Blockly block definitions and JS generators
-  autocomplete.js       — CodeMirror autocomplete for Spike Prime + MicroPython
-  main.js               — UI controller (editor, buttons, tabs, resize handle)
+  main.js               — UI controller: bootstrap, Run/Stop/Reset, project-type routing
+  simulator.js          — RobotSimulator: command dispatch, motion, sensors, canvas rendering
+  world_2d.js           — Box2D-WASM physics world (robot, obstacles, walls)
+  kinematics.js         — Differential-drive and steering maths
+  blockly_config.js     — Blockly block definitions and JS generators
+  monaco_config.js      — Monaco editor completions and hover docs for the Spike API
+  llsp3_*.js            — Import/export of LEGO Spike app (.llsp3) files
+  mission_*.js          — Missions: engine, library, and editor
 py/
   spike_bridge.py       — Spike Prime v3 API (runs in MicroPython WASM via PyScript)
+missions/               — Bundled mission definitions (JSON)
+tests/                  — JS and Python test suites
+docs/                   — Architecture, constraints, and extension guides
 ```
 
 ## How It Works
 
-Python code does not run concurrently with the animation. Execution follows two phases:
+Both programming modes drive the same simulator, in real time:
 
-1. **Compile phase** — MicroPython executes the user's script synchronously. Every API call (`motor_pair.move`, `wait`, etc.) appends a JSON command to an internal queue instead of blocking.
-2. **Animate phase** — Once the script finishes, JS receives the full command list and replays each command as a time-stepped canvas animation.
+- **Python** runs in a PyScript worker. Each API call (`motor_pair.move`, `color_sensor.color`, `wait`, ...) sends a JSON command to the page through `js.bridgeSend` and awaits the reply. The simulator executes the command as a time-stepped animation and replies when it finishes, with the current robot state attached.
+- **Blockly** generates JavaScript that calls the simulator directly, with no worker or message round-trip.
 
-This means sensor reads (`color_sensor.color()`, `distance_sensor.distance()`) return the simulator state at the time the script runs, not during playback. It keeps the runtime simple and avoids async Python entirely while keeping the API surface identical to real Spike Prime v3.
+Because every call waits for the simulator, sensor reads (`color_sensor.color()`, `distance_sensor.distance()`) reflect the robot's state at that moment of the animation, as on a real hub. Each tick, the simulator hands wheel speeds to the Box2D physics world, reads back the robot's pose and contacts, and updates the sensors and the canvas.
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
 | Python runtime | PyScript (MicroPython WASM) |
-| Simulation & rendering | HTML5 Canvas 2D API |
-| Code editor | CodeMirror 5 |
+| Physics | Box2D-WASM |
+| Rendering | HTML5 Canvas 2D API |
+| Code editor | Monaco |
 | Visual programming | Blockly 10.x |
+| Project files | JSZip (`.llsp3` import/export) |
 | Fonts | Exo 2 + JetBrains Mono (Google Fonts) |
 | Audio | Web Audio API |
-| Build tooling | None |
+| Build tooling | None (libraries load from CDNs) |
 
 ### Tests
 
-- JavaScript: `find tests/js -name '*.test.js' -print0 | xargs -0 node --test`
-- Python:     `python3 tests/py/run.py`
+```bash
+npm ci
+npm test                   # Python (MicroPython WASM) + JavaScript suites
+npm run test:py:cpython    # Python suite under CPython
+```
 
 ## License
 
