@@ -265,6 +265,9 @@ class RobotSimulator {
 
     this._stopRequested  = false;
     this._yawZeroHeading_deg = this.robot.heading;
+    // Yaw rate (decidegrees/s, same sign convention as yaw) from the most
+    // recent physics step; 0 whenever the robot is not turning.
+    this._yawRate_dDegS = 0;
 
     // In-flight motion descriptor + abort flag. _animateTank's loop checks
     // _motionAborted each iteration and breaks; _execCmd 'stop' / 'motor_stop'
@@ -1627,7 +1630,12 @@ class RobotSimulator {
       const prevY = this.robot.y;
       this.robot.x = clamped.x;
       this.robot.y = clamped.y;
+      const prevHeading = this.robot.heading;
       this.robot.heading = pose.angle * 180 / Math.PI;
+      // Yaw is CW-positive (= -heading); rate is per simulated second.
+      this._yawRate_dDegS = physDt_s > 0
+        ? Math.round(-(this.robot.heading - prevHeading) / physDt_s * 10)
+        : 0;
 
       this._appendTrailSegment(prevX, prevY, this.robot.x, this.robot.y);
       this.trail.push({ x: this.robot.x, y: this.robot.y });
@@ -1655,6 +1663,7 @@ class RobotSimulator {
     // Clear active-motion wheel velocities so getMotorSpeed reads 0 at rest.
     if (leftPort)  this.robot.motors_velocity[leftPort]  = 0;
     if (rightPort) this.robot.motors_velocity[rightPort] = 0;
+    this._yawRate_dDegS = 0;
     // Trigger one more redraw so the motor-port chip in the status bar
     // refreshes from the last in-loop frame (which still saw a non-zero
     // commanded velocity) to the at-rest 0°/s. Without this the chip
@@ -1914,6 +1923,7 @@ class RobotSimulator {
       y:             r.y,
       heading:       r.heading,
       yaw_dDeg:      this._yawDeciDeg(),
+      yaw_rate_dDeg_s: this._yawRate_dDegS,
       color:         r.sensors.colorValue,
       reflection:    this.getColorSensorReflection(),
       distance_mm:   r.sensors.distanceMM,

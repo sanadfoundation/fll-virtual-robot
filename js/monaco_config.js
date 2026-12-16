@@ -333,12 +333,12 @@ window.registerSpikeCompletions = function(monaco) {
         },
         angular_velocity: {
           sig: 'hub.motion_sensor.angular_velocity(raw_unfiltered=False) -> tuple[int, int, int]',
-          doc: 'Return angular velocity in decideg/sec around (x, y, z).',
+          doc: 'Return angular velocity in decideg/sec around (x, y, z).\n\nSimulator: only **z** (the turn rate, same sign as yaw) is real; x and y are always 0 in the top-down sim.',
           params: ['raw_unfiltered'],
         },
         acceleration: {
           sig: 'hub.motion_sensor.acceleration(raw_unfiltered=False) -> tuple[int, int, int]',
-          doc: 'Return acceleration in milli-G on (x, y, z).',
+          doc: 'Return acceleration in milli-G on (x, y, z).\n\nSimulator limitation: constant `(0, 0, 981)` (hub at rest, gravity on z); the sim does not model linear acceleration.',
           params: ['raw_unfiltered'],
         },
         reset_yaw: {
@@ -348,7 +348,7 @@ window.registerSpikeCompletions = function(monaco) {
         },
         gesture: {
           sig: 'hub.motion_sensor.gesture() -> int',
-          doc: 'Return the most recent gesture: `TAPPED`, `DOUBLE_TAPPED`, `SHAKEN`, `FALLING`, or `UNKNOWN`.',
+          doc: 'Return the most recent gesture: `TAPPED`, `DOUBLE_TAPPED`, `SHAKEN`, `FALLING`, or `UNKNOWN`.\n\nSimulator limitation: always `UNKNOWN`; gestures are not simulated yet.',
           params: [],
         },
         stable: {
@@ -358,17 +358,17 @@ window.registerSpikeCompletions = function(monaco) {
         },
         up_face: {
           sig: 'hub.motion_sensor.up_face() -> int',
-          doc: 'Return which hub face points up.',
+          doc: 'Return which hub face points up.\n\nSimulator: always `TOP` (the robot drives flat on the mat).',
           params: [],
         },
         quaternion: {
           sig: 'hub.motion_sensor.quaternion() -> tuple[float, float, float, float]',
-          doc: 'Return the orientation quaternion (w, x, y, z).',
+          doc: 'Return the orientation quaternion (w, x, y, z).\n\nSimulator limitation: constant identity `(1, 0, 0, 0)`; no pitch/roll/yaw is encoded.',
           params: [],
         },
         tap_count: {
           sig: 'hub.motion_sensor.tap_count() -> int',
-          doc: 'Return the number of taps detected since the last reset.',
+          doc: 'Return the number of taps detected since the last reset.\n\nSimulator limitation: always 0; taps are not simulated yet.',
           params: [],
         },
         reset_tap_count: {

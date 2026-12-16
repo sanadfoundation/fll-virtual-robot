@@ -527,7 +527,10 @@ class _MotionSensor:
         # Returns (yaw, pitch, roll) in decidegrees per LEGO convention.
         # Top-down sim has no third axis, so pitch and roll are always 0.
         return (_state.get('yaw_dDeg', 0), 0, 0)
-    def angular_velocity(self, raw_unfiltered=False): return (0, 0, 0)
+    def angular_velocity(self, raw_unfiltered=False):
+        # decidegrees/s about (x, y, z). Only z (the turn rate, same sign as
+        # yaw) exists in the top-down sim; x and y stay 0.
+        return (0, 0, int(_state.get('yaw_rate_dDeg_s', 0)))
     def acceleration(self, raw_unfiltered=False):     return (0, 0, 981)
     def reset_yaw(self, angle=0):
         # angle is in degrees per LEGO docs; the bridge command carries decidegrees.
