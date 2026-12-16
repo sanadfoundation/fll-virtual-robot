@@ -12,7 +12,8 @@ class TestMotorCommands(unittest.TestCase):
     def test_run_for_degrees(self):
         sb.motor.run_for_degrees('A', 360, velocity=500)
         self.assertEqual(mock_js.bridge_mock.all(), [
-            {'type': 'motor_degrees', 'port': 'A', 'degrees': 360, 'velocity': 500},
+            {'type': 'motor_degrees', 'port': 'A', 'degrees': 360, 'velocity': 500,
+             'stop': 1, 'acceleration': 1000, 'deceleration': 1000},
         ])
 
     def test_run_for_degrees_default_velocity(self):
@@ -22,7 +23,8 @@ class TestMotorCommands(unittest.TestCase):
     def test_run_for_time(self):
         sb.motor.run_for_time('A', 1000, velocity=300)
         self.assertEqual(mock_js.bridge_mock.all(), [
-            {'type': 'motor_time', 'port': 'A', 'time_ms': 1000, 'velocity': 300},
+            {'type': 'motor_time', 'port': 'A', 'time_ms': 1000, 'velocity': 300,
+             'stop': 1, 'acceleration': 1000, 'deceleration': 1000},
         ])
 
     def test_run_for_time_default_velocity(self):
@@ -32,7 +34,7 @@ class TestMotorCommands(unittest.TestCase):
     def test_run(self):
         sb.motor.run('A', velocity=750)
         self.assertEqual(mock_js.bridge_mock.all(), [
-            {'type': 'motor_run', 'port': 'A', 'velocity': 750},
+            {'type': 'motor_run', 'port': 'A', 'velocity': 750, 'acceleration': 1000},
         ])
 
     def test_stop(self):

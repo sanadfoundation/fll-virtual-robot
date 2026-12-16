@@ -353,17 +353,12 @@ class TestKnownBugsTracked(unittest.TestCase):
         self.assertGreaterEqual(counter[0], 3,
                                 'runloop.until never polled the predicate')
 
-    # acceleration / deceleration / stop kwargs accepted at the
-    # Python signature but dropped before reaching the JS payload. Sim runs
-    # constant-velocity with the default brake stop regardless.
-    @unittest.expectedFailure
     def test_acceleration_kwarg_reaches_bridge(self):
         # Per LEGO docs: motor.run_for_degrees(..., acceleration=A, deceleration=D)
         # should produce a trapezoidal profile. The first step toward that is
         # the payload carrying the kwargs.
         sb.motor.run_for_degrees('A', 360, velocity=500, acceleration=2000)
         cmd = mock_js.bridge_mock.all()[0]
-        # Today: cmd has no 'acceleration' key — it was accepted then dropped.
         self.assertIn('acceleration', cmd)
         self.assertEqual(cmd['acceleration'], 2000)
 

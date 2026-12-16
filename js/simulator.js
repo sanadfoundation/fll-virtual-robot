@@ -1369,24 +1369,32 @@ class RobotSimulator {
 
       case 'move': {
         // steering: -100 (full left) → 0 (straight) → +100 (full right)
-        const distMM = this._amountToMM(cmd.amount, cmd.unit);
         const spd    = cmd.speed / 1000;            // normalize -1..1
         const steer  = (cmd.steering || 0) / 100;   // -1..1
         const { leftV, rightV } = window.kinematics.steeringToWheels(spd, steer);
+        const opts   = this._motionOpts(cmd);
+        let distMM = this._amountToMM(cmd.amount, cmd.unit);
+        if (cmd.duration_ms != null) {
+          distMM = this._timedDistanceMM(cmd.duration_ms, leftV, rightV, opts, distMM);
+        }
         await this._runMotion(
           this._descriptorForPair(cmd.pair_id),
-          () => this._animateTank(leftV, rightV, distMM),
+          () => this._animateTank(leftV, rightV, distMM, opts),
         );
         break;
       }
 
       case 'move_tank': {
-        const distMM = this._amountToMM(cmd.amount, cmd.unit);
         const leftV  = cmd.left_speed  / 1000;
         const rightV = cmd.right_speed / 1000;
+        const opts   = this._motionOpts(cmd);
+        let distMM = this._amountToMM(cmd.amount, cmd.unit);
+        if (cmd.duration_ms != null) {
+          distMM = this._timedDistanceMM(cmd.duration_ms, leftV, rightV, opts, distMM);
+        }
         await this._runMotion(
           this._descriptorForPair(cmd.pair_id),
-          () => this._animateTank(leftV, rightV, distMM),
+          () => this._animateTank(leftV, rightV, distMM, opts),
         );
         break;
       }
@@ -1412,7 +1420,7 @@ class RobotSimulator {
           }
           this._runMotion(
             this._descriptorForPair(cmd.pair_id),
-            () => this._animateTank(leftV, rightV, Infinity),
+            () => this._animateTank(leftV, rightV, Infinity, { acceleration: cmd.acceleration }),
           );
         }
         break;
@@ -1426,15 +1434,16 @@ class RobotSimulator {
       case 'motor_degrees': {
         const distMM = (cmd.degrees / 360) * WHEEL_CIRC_MM;
         const v = (cmd.velocity || 500) / 1000;
-        await this._animateSingleMotor(cmd.port, v, distMM);
+        await this._animateSingleMotor(cmd.port, v, distMM, this._motionOpts(cmd));
         break;
       }
 
       case 'motor_time': {
         const ms   = cmd.time_ms || 1000;
         const v    = (cmd.velocity || 500) / 1000;
-        const dist = Math.abs(v) * MM_PER_MS_100 * ms;
-        await this._animateSingleMotor(cmd.port, v, dist);
+        const opts = this._motionOpts(cmd);
+        const dist = this._timedDistanceMM(ms, v, 0, opts, Math.abs(v) * MM_PER_MS_100 * ms);
+        await this._animateSingleMotor(cmd.port, v, dist, opts);
         break;
       }
 
@@ -1444,7 +1453,7 @@ class RobotSimulator {
         // it. Fire-and-forget Infinity matches that — the prior 180mm stub
         // halted after a tiny, undocumented amount of motion.
         const v = (cmd.velocity || 500) / 1000;
-        this._animateSingleMotor(cmd.port, v, Infinity);
+        this._animateSingleMotor(cmd.port, v, Infinity, { acceleration: cmd.acceleration });
         break;
       }
 
@@ -1550,7 +1559,11 @@ class RobotSimulator {
     }
   }
 
-  async _animateTank(leftV, rightV, refDistMM) {
+  // `opts` (all optional) shapes the speed profile: { acceleration,
+  // deceleration } in wheel deg/s^2 (null = instant), and `stop`, the SPIKE
+  // stop mode (a number 0-5 from Python, or 'brake'|'hold'|'coast'|'continue'
+  // from Blockly). Without opts the move runs at constant speed.
+  async _animateTank(leftV, rightV, refDistMM, opts = {}) {
     await this._physicsReady;
     if (!this.physics) return; // headless test harness — no engine to drive.
 
@@ -1565,8 +1578,47 @@ class RobotSimulator {
       totalMM, maxV, this.speedMult, MM_PER_MS_100,
     );
     const wallStepMs = 1000 / 60;
-    const totalSteps = Math.max(1, Math.round(durationMs / wallStepMs));
+    let totalSteps = Math.max(1, Math.round(durationMs / wallStepMs));
     const physDt_s   = (wallStepMs / 1000) * this.speedMult;
+
+    // Speed profile (#12). Per-step speed factors keep the total distance
+    // exactly refDistMM while adding the acceleration / deceleration ramps.
+    const stopMode  = this._stopMode(opts.stop);
+    const noBraking = stopMode === 'coast' || stopMode === 'continue';
+    const wantProfile = opts.acceleration != null || opts.deceleration != null || noBraking;
+    let profile = null;
+    let factors = null;     // finite moves: one entry per main step
+    let tailSteps = 0;      // COAST momentum tail after the main move
+    let tailFactor = 0;
+    if (wantProfile) {
+      const degToMM = WHEEL_CIRC_MM / 360;
+      const vMaxMMs = maxV * SPEED_MM_S;
+      const acc = opts.acceleration != null ? opts.acceleration * degToMM : Infinity;
+      // COAST / CONTINUE do not brake: the move ends at cruise speed.
+      const dec = (!noBraking && opts.deceleration != null) ? opts.deceleration * degToMM : Infinity;
+      profile = window.kinematics.speedProfile(totalMM, vMaxMMs, acc, dec);
+      if (Number.isFinite(totalMM)) {
+        const mainSteps = Math.max(1, Math.round(profile.duration / physDt_s));
+        factors = [];
+        let sum = 0;
+        for (let i = 0; i < mainSteps; i++) {
+          const f = Math.max(0, profile.factorAt((i + 0.5) * physDt_s));
+          factors.push(f);
+          sum += f;
+        }
+        const scale = sum > 0 ? totalMM / (vMaxMMs * physDt_s * sum) : 1;
+        for (let i = 0; i < mainSteps; i++) factors[i] *= scale;
+        if (stopMode === 'coast') {
+          // Motor released at the end: momentum carries the robot ~100 ms of
+          // end-speed travel, spread over ~200 ms of decay.
+          tailSteps  = Math.max(1, Math.round(0.2 / physDt_s));
+          tailFactor = factors[mainSteps - 1] * 0.1 / (tailSteps * physDt_s);
+        }
+        totalSteps = mainSteps + tailSteps;
+      } else {
+        totalSteps = Infinity;
+      }
+    }
 
     // Encoder accumulators — populate motors_velocity for the duration of
     // the motion so getMotorSpeed reflects the active wheels. Cleared at
@@ -1594,6 +1646,16 @@ class RobotSimulator {
       if (!this.isRunning) break;
       if (this._motionAborted) break;
 
+      // Fraction of the commanded wheel speed for this step.
+      let pf = 1;
+      if (profile) {
+        pf = factors
+          ? (i < factors.length ? factors[i] : tailFactor)
+          : Math.max(0, profile.factorAt((i + 0.5) * physDt_s));
+        if (leftPort)  this.robot.motors_velocity[leftPort]  = leftV  * 1000 * pf;
+        if (rightPort) this.robot.motors_velocity[rightPort] = rightV * 1000 * pf;
+      }
+
       // Body angle is read each step because angVel rotates the body and the
       // forward direction has to follow — kinematics.wheelsToBodyVelocity
       // bakes the steering sign-flip in for us.
@@ -1603,7 +1665,7 @@ class RobotSimulator {
       );
 
       const f = this._frictionMultiplier;
-      this.physics.setKinematicVelocity(this.robotBody, v.vx * f, v.vy * f, v.angVel * f);
+      this.physics.setKinematicVelocity(this.robotBody, v.vx * f * pf, v.vy * f * pf, v.angVel * f * pf);
       const stepResult = this.physics.step(physDt_s);
       const impulseJ   = (stepResult && stepResult.force_impulses && stepResult.force_impulses.C) || 0;
       this._applyForceImpulse(impulseJ, physDt_s, impulseJ > 0);
@@ -1639,8 +1701,8 @@ class RobotSimulator {
       // Encoder accumulation: wheel travel this step, converted to degrees.
       // Sign preserved so reverse motion decrements the count, matching real
       // motor encoders.
-      const leftStepMM  = leftV  * SPEED_MM_S * physDt_s;
-      const rightStepMM = rightV * SPEED_MM_S * physDt_s;
+      const leftStepMM  = leftV  * SPEED_MM_S * physDt_s * pf;
+      const rightStepMM = rightV * SPEED_MM_S * physDt_s * pf;
       const leftDeg  = (leftStepMM  / WHEEL_CIRC_MM) * 360;
       const rightDeg = (rightStepMM / WHEEL_CIRC_MM) * 360;
       if (leftPort)  this.robot.motors[leftPort]  = (this.robot.motors[leftPort]  || 0) + leftDeg;
@@ -1662,7 +1724,40 @@ class RobotSimulator {
     this._dirty = true;
   }
 
-  async _animateSingleMotor(port, velocity, distMM) {
+  // Normalise a SPIKE stop mode: Python passes the motor.* int (0 COAST,
+  // 1 BRAKE, 2 HOLD, 3 CONTINUE, 4 SMART_COAST, 5 SMART_BRAKE); Blockly passes
+  // a name. Anything unknown (or missing) is BRAKE, the long-standing default.
+  _stopMode(stop) {
+    const byInt = { 0: 'coast', 1: 'brake', 2: 'hold', 3: 'continue', 4: 'coast', 5: 'brake' };
+    if (typeof stop === 'number' && byInt[stop]) return byInt[stop];
+    if (typeof stop === 'string') {
+      const n = stop.toLowerCase();
+      if (n === 'brake' || n === 'hold' || n === 'coast' || n === 'continue') return n;
+    }
+    return 'brake';
+  }
+
+  // For a *_for_time command the duration is fixed, so acceleration changes
+  // how far the robot gets rather than how long it takes. Returns the
+  // distance (mm) of a move lasting durationMs under `opts`, or `fallbackMM`
+  // when no ramps apply.
+  _timedDistanceMM(durationMs, leftV, rightV, opts, fallbackMM) {
+    if (!(durationMs > 0) || opts.acceleration == null && opts.deceleration == null) return fallbackMM;
+    const stop = this._stopMode(opts.stop);
+    const degToMM = WHEEL_CIRC_MM / 360;
+    const vMaxMMs = Math.max(Math.abs(leftV), Math.abs(rightV), 0.01) * MM_PER_MS_100 * 1000;
+    const acc = opts.acceleration != null ? opts.acceleration * degToMM : Infinity;
+    const dec = (stop !== 'coast' && stop !== 'continue' && opts.deceleration != null)
+      ? opts.deceleration * degToMM : Infinity;
+    return window.kinematics.distanceForDuration(durationMs / 1000, vMaxMMs, acc, dec);
+  }
+
+  // Motion options carried on a bridge command.
+  _motionOpts(cmd) {
+    return { acceleration: cmd.acceleration, deceleration: cmd.deceleration, stop: cmd.stop };
+  }
+
+  async _animateSingleMotor(port, velocity, distMM, opts = {}) {
     // Defends Blockly's direct calls into window.sim — Blockly bypasses the
     // worker, so without this check a hand-edited XML or future block could
     // drive a wrong-port motor command past the Python validator.
@@ -1698,7 +1793,7 @@ class RobotSimulator {
         const isLeft = pair.left === port;
         const leftV  = isLeft ? velocity : 0;
         const rightV = isLeft ? 0 : velocity;
-        await this._animateTank(leftV, rightV, distMM);
+        await this._animateTank(leftV, rightV, distMM, opts);
         return;
       }
 
@@ -1709,11 +1804,11 @@ class RobotSimulator {
       // physics with the off-side wheel held at zero.
       const role = this._portConfig[port] && this._portConfig[port].role;
       if (role === 'drive-left') {
-        await this._animateTank(velocity, 0, distMM);
+        await this._animateTank(velocity, 0, distMM, opts);
         return;
       }
       if (role === 'drive-right') {
-        await this._animateTank(0, velocity, distMM);
+        await this._animateTank(0, velocity, distMM, opts);
         return;
       }
 
@@ -1799,14 +1894,14 @@ class RobotSimulator {
   // Blockly's move/steer generators emit calls into this helper so the
   // motion goes through _runMotion (resets the abort flag, sets a pair
   // descriptor so encoders accumulate on both wheels).
-  async _runPairMotion(leftPort, rightPort, leftV, rightV, distMM) {
+  async _runPairMotion(leftPort, rightPort, leftV, rightV, distMM, opts = {}) {
     const descriptor = {
       pair: null,
       ports: [leftPort, rightPort],
       leftPort,
       rightPort,
     };
-    await this._runMotion(descriptor, () => this._animateTank(leftV, rightV, distMM));
+    await this._runMotion(descriptor, () => this._animateTank(leftV, rightV, distMM, opts));
   }
 
   // Blockly's stop generators emit calls into these so the program waits
