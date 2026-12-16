@@ -48,6 +48,7 @@ export class World2D {
     // pointer at addBumper time and look it up in PostSolve by comparing
     // pointer addresses via box2d.getPointer().
     this._bumperPorts = new Map();
+    this._beginContactHandler = null;
     this._listener = Object.assign(new box2d.JSContactListener(), {
       PostSolve: (contactPtr, impulsePtr) => {
         // box2d-wasm hands the listener emscripten pointers (numbers), not
@@ -76,11 +77,33 @@ export class World2D {
         this._forceImpulses[port] = (this._forceImpulses[port] || 0) + sum;
       },
       // Required no-op overrides — some box2d-wasm builds will assert on missing methods.
-      BeginContact: () => {},
+      // Fires once when two fixtures start touching. Reports the two BODIES
+      // (as emscripten pointers) to the handler registered via
+      // setBeginContactHandler; the simulator decides what the pair means.
+      BeginContact: (contactPtr) => {
+        const handler = this._beginContactHandler;
+        if (!handler) return;
+        const contact = box2d.wrapPointer(contactPtr, box2d.b2Contact);
+        const bodyA = contact.GetFixtureA().GetBody();
+        const bodyB = contact.GetFixtureB().GetBody();
+        handler(box2d.getPointer(bodyA), box2d.getPointer(bodyB));
+      },
       EndContact:   () => {},
       PreSolve:     () => {},
     });
     this.world.SetContactListener(this._listener);
+  }
+
+  // Registers `fn(bodyPtrA, bodyPtrB)`, called from Box2D's BeginContact for
+  // every new touching pair. Pass null to clear.
+  setBeginContactHandler(fn) {
+    this._beginContactHandler = fn || null;
+  }
+
+  // Stable identity for a body, comparable with the pointers the contact
+  // handler receives.
+  bodyPointer(body) {
+    return body ? box2d.getPointer(body) : 0;
   }
 
   // Static perimeter so dynamic bodies (and the robot, on contact) can't
